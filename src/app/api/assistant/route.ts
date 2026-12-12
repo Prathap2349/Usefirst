@@ -4,7 +4,12 @@ import { z } from 'zod';
 import { INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
 import { getExpiringSoonItems } from '@/lib/pantry/expiry';
 import { callAiJsonWithFailover } from '@/lib/recipes/aiProvider';
-import { checkRateLimit, getClientIp } from '@/lib/security/rateLimit';
+import {
+  checkRateLimit,
+  getClientIp,
+  incrementSharedCounter,
+} from '@/lib/security/rateLimit';
+import { getUserFromRequest } from '@/lib/supabase/server';
 import { normalizePantry } from '@/lib/validator/pantry';
 import {
   CookingPreferencesSchema,
@@ -47,12 +52,34 @@ const AssistantReplySchema = z.object({
   suggestedQueries: z.array(z.string().min(1).max(100)).max(4).default([]),
 });
 
+const GUEST_ASSISTANT_DAILY_LIMIT = 30;
+const AUTH_ASSISTANT_DAILY_LIMIT = 100;
+
 export async function POST(request: NextRequest) {
   const clientIp = getClientIp(request);
   const rateCheck = await checkRateLimit(`assistant:${clientIp}`, 20, 60_000);
   if (!rateCheck.allowed) {
     return NextResponse.json(
       { error: 'Too many assistant requests. Please wait a moment.' },
+      { status: 429 }
+    );
+  }
+
+  const user = await getUserFromRequest(request);
+  const userId = user?.id ?? null;
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const dailyKey = userId
+    ? `assistant-day:user:${userId}:${todayKey}`
+    : `assistant-day:ip:${clientIp}:${todayKey}`;
+  const dailyCap = userId ? AUTH_ASSISTANT_DAILY_LIMIT : GUEST_ASSISTANT_DAILY_LIMIT;
+  const dailyCount = await incrementSharedCounter(dailyKey, 86_400);
+  if (dailyCount > dailyCap) {
+    return NextResponse.json(
+      {
+        error: userId
+          ? 'Daily Kitchen Assistant limit reached for your account. Please try again tomorrow.'
+          : 'Daily guest Kitchen Assistant limit reached. Sign in for a higher limit or try again tomorrow.',
+      },
       { status: 429 }
     );
   }

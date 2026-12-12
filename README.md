@@ -88,6 +88,8 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional | Supabase publishable/anon key. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional | Server-only service role key used by `/api/account/delete`. Never expose to the client. |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Optional | Upstash Redis REST credentials for shared serverless rate limiting and daily quotas. |
+| `TRUST_PROXY_HEADERS` | Optional | Set to `true` only behind a trusted proxy to read `cf-connecting-ip` / `x-forwarded-for`. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Optional | Cloudflare Turnstile site key for optional CAPTCHA on `/auth` and `/auth/reset`. |
 
 ---
 

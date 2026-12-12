@@ -29,6 +29,7 @@ const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 15;
 
 let cachedRedis: Redis | null | undefined;
+let loggedMissingRedisProdWarning = false;
 
 export function getRedisClient(): Redis | null {
   if (cachedRedis !== undefined) return cachedRedis;
@@ -60,8 +61,9 @@ function getUpstashLimiter(maxRequests: number, windowMs: number): Ratelimit | n
 }
 
 /**
- * Extracts the client IP, preferring platform-provided headers
- * (x-vercel-forwarded-for, cf-connecting-ip, x-real-ip) over raw x-forwarded-for.
+ * Extracts the client IP, preferring platform-provided x-vercel-forwarded-for,
+ * then x-real-ip. Only trusts cf-connecting-ip and x-forwarded-for when
+ * TRUST_PROXY_HEADERS=true is explicitly set.
  */
 export function getClientIp(request: Request): string {
   const vercelForwarded = request.headers.get('x-vercel-forwarded-for');
@@ -69,16 +71,19 @@ export function getClientIp(request: Request): string {
     const first = vercelForwarded.split(',')[0]?.trim();
     if (first) return first;
   }
-  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
-  if (cfIp) return cfIp;
 
   const realIp = request.headers.get('x-real-ip')?.trim();
   if (realIp) return realIp;
 
-  const forwardedFor = request.headers.get('x-forwarded-for');
-  if (forwardedFor) {
-    const first = forwardedFor.split(',')[0]?.trim();
-    if (first) return first;
+  if (process.env.TRUST_PROXY_HEADERS?.trim() === 'true') {
+    const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+    if (cfIp) return cfIp;
+
+    const forwardedFor = request.headers.get('x-forwarded-for');
+    if (forwardedFor) {
+      const first = forwardedFor.split(',')[0]?.trim();
+      if (first) return first;
+    }
   }
   return 'local-client';
 }
@@ -142,6 +147,17 @@ export async function checkRateLimit(
         err instanceof Error ? err.message : ''
       );
     }
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    if (!loggedMissingRedisProdWarning) {
+      loggedMissingRedisProdWarning = true;
+      console.warn(
+        '[UseFirst RateLimit] Upstash Redis is not configured in production; distributed rate limiting is disabled and stricter in-memory limits are active.'
+      );
+    }
+    const stricterMax = Math.max(1, Math.floor(maxRequests / 2));
+    return checkInMemoryRateLimit(clientKey, stricterMax, windowMs);
   }
 
   return checkInMemoryRateLimit(clientKey, maxRequests, windowMs);
@@ -234,4 +250,5 @@ export function resetRateLimitStore(): void {
   memoryFlags.clear();
   upstashLimiters.clear();
   cachedRedis = undefined;
+  loggedMissingRedisProdWarning = false;
 }
