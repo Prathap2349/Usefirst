@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  --bg-ivory: #F7F3EA;
+  --bg-warm: #EFE9DC;
+  --surface: #FFFFFF;
+  --surface-elevated: #FCF9F4;
+  --primary-forest: #204B38;
+  --primary-forest-dark: #163729;
+  --accent-turmeric: #D18A35;
+  --sage-soft: #DDE7DC;
+  --text-charcoal: #272B27;
+  --text-muted: #525953;
+  --border-subtle: #E3DBCD;
+  --terracotta: #C66C56;
+  --badge-passed-bg: #E7F0EA;
+  --badge-passed-text: #204B38;
+  --badge-warn-bg: #FDF3E2;
+  --badge-warn-text: #9C5D16;
+  --badge-warn-border: #F5D6A7;
+  --badge-danger-bg: #FCEEEB;
+  --badge-danger-text: #A83A27;
+  --badge-danger-border: #F4C4BA;
+}
+
+html.dark {
+  --bg-ivory: #131614;
+  --bg-warm: #1A1F1C;
+  --surface: #1E2420;
+  --surface-elevated: #242B27;
+  --primary-forest: #3F8463;
+  --primary-forest-dark: #316A4F;
+  --accent-turmeric: #E09B45;
+  --sage-soft: #26362C;
+  --text-charcoal: #EFF3EF;
+  --text-muted: #A4B2A8;
+  --border-subtle: #2F3832;
+  --terracotta: #DE846E;
+  --badge-passed-bg: #1F3528;
+  --badge-passed-text: #8AD0A9;
+  --badge-warn-bg: #362A19;
+  --badge-warn-text: #F2BC72;
+  --badge-warn-border: #5C4321;
+  --badge-danger-bg: #3B201C;
+  --badge-danger-text: #F5A396;
+  --badge-danger-border: #69332A;
+}
+
+body {
+  background-color: var(--bg-ivory);
+  color: var(--text-charcoal);
+  font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial), Georgia, 'Times New Roman', serif;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary-forest);
+  outline-offset: 2px;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

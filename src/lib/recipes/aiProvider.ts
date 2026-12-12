@@ -1,0 +1,207 @@
+import {
+  buildPrompt,
+  callGeminiJsonWithFailover,
+  GeminiGenerationResult,
+  GeminiRawCallResult,
+  generateGeminiCandidates,
+  getConfiguredGeminiTemperature,
+  isGeminiConfigured,
+} from '@/lib/recipes/gemini';
+import {
+  callGroqJson,
+  GROQ_PANTRY_RECIPES_SCHEMA,
+  GroqJsonSchemaSpec,
+  isGroqConfigured,
+  parseGroqRecipesPayload,
+} from '@/lib/recipes/groq';
+import { RequestIntent } from '@/lib/recipes/requestIntent';
+import {
+  CookingPreferences,
+  PantryItem,
+  RejectedRecipeEntry,
+} from '@/lib/types';
+
+export type AiProviderName = 'gemini' | 'groq';
+
+export interface AiProviderAvailability {
+  aiAvailable: boolean;
+  providers: {
+    gemini: boolean;
+    groq: boolean;
+  };
+}
+
+export function parseAiProviderOrder(rawOrder?: string): AiProviderName[] {
+  const input = (rawOrder ?? process.env.AI_PROVIDER_ORDER ?? 'gemini,groq')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s): s is AiProviderName => s === 'gemini' || s === 'groq');
+
+  const unique = Array.from(new Set(input));
+  return unique.length > 0 ? unique : ['gemini', 'groq'];
+}
+
+export function getAiProviderAvailability(): AiProviderAvailability {
+  const gemini = isGeminiConfigured();
+  const groq = isGroqConfigured();
+  return {
+    aiAvailable: gemini || groq,
+    providers: { gemini, groq },
+  };
+}
+
+export function isAnyAiConfigured(): boolean {
+  return isGeminiConfigured() || isGroqConfigured();
+}
+
+export function isFailoverErrorCode(
+  code?: GeminiRawCallResult['errorCode']
+): boolean {
+  return (
+    code === 'API_KEY_MISSING' ||
+    code === 'QUOTA_EXCEEDED' ||
+    code === 'TIMEOUT' ||
+    code === 'NETWORK_ERROR'
+  );
+}
+
+/**
+ * Lane A helper: tries providers in configured order (default: gemini -> groq).
+ * Fails over to the next provider only on failover-type errors or missing key.
+ */
+export async function callAiJsonWithFailover(params: {
+  prompt: string;
+  geminiResponseSchema: unknown;
+  groqJsonSchema?: GroqJsonSchemaSpec;
+  maxOutputTokens?: number;
+  temperature?: number;
+  timeoutMs?: number;
+  preferredProvider?: AiProviderName;
+  geminiCaller?: typeof callGeminiJsonWithFailover;
+  groqCaller?: typeof callGroqJson;
+}): Promise<GeminiRawCallResult & { provider?: AiProviderName }> {
+  const order = params.preferredProvider
+    ? [params.preferredProvider]
+    : parseAiProviderOrder();
+  const runGemini = params.geminiCaller ?? callGeminiJsonWithFailover;
+  const runGroq = params.groqCaller ?? callGroqJson;
+
+  let lastResult: GeminiRawCallResult = {
+    ok: false,
+    errorCode: 'API_KEY_MISSING',
+    errorMessage: 'No AI provider is configured on the server.',
+  };
+
+  for (const provider of order) {
+    const res =
+      provider === 'gemini'
+        ? await runGemini({
+            prompt: params.prompt,
+            responseSchema: params.geminiResponseSchema,
+            maxOutputTokens: params.maxOutputTokens,
+            temperature: params.temperature,
+            timeoutMs: params.timeoutMs,
+          })
+        : await runGroq({
+            prompt: params.prompt,
+            jsonSchema: params.groqJsonSchema,
+            maxOutputTokens: params.maxOutputTokens,
+            temperature: params.temperature,
+            timeoutMs: params.timeoutMs,
+          });
+
+    if (res.ok) {
+      return { ...res, provider };
+    }
+
+    lastResult = res;
+    if (!isFailoverErrorCode(res.errorCode)) {
+      return { ...res, provider };
+    }
+  }
+
+  return lastResult;
+}
+
+/**
+ * Lane B helper: generates pantry recipe candidates using the configured provider order.
+ * When `preferredProvider` is passed (e.g. for validation retry in the same run),
+ * sticks to that provider unless it fails with a failover error and another provider is available.
+ */
+export async function generateAiCandidates(params: {
+  pantry: PantryItem[];
+  preferences: CookingPreferences;
+  freeTextRequest: string;
+  count: number;
+  previousFailures?: RejectedRecipeEntry[];
+  acceptedNames?: string[];
+  recentRecipeNames?: string[];
+  intent?: RequestIntent;
+  preferredProvider?: AiProviderName;
+  geminiGenerator?: typeof generateGeminiCandidates;
+  groqCaller?: typeof callGroqJson;
+}): Promise<GeminiGenerationResult & { provider?: AiProviderName }> {
+  const baseOrder = parseAiProviderOrder();
+  const order: AiProviderName[] = params.preferredProvider
+    ? [
+        params.preferredProvider,
+        ...baseOrder.filter((p) => p !== params.preferredProvider),
+      ]
+    : baseOrder;
+
+  const runGemini = params.geminiGenerator ?? generateGeminiCandidates;
+  const runGroq = params.groqCaller ?? callGroqJson;
+
+  let lastResult: GeminiGenerationResult = {
+    ok: false,
+    candidates: [],
+    errorCode: 'API_KEY_MISSING',
+    errorMessage: 'No AI provider is configured on the server.',
+  };
+
+  for (const provider of order) {
+    let res: GeminiGenerationResult;
+    if (provider === 'gemini') {
+      res = await runGemini({
+        pantry: params.pantry,
+        preferences: params.preferences,
+        freeTextRequest: params.freeTextRequest,
+        count: params.count,
+        previousFailures: params.previousFailures,
+        acceptedNames: params.acceptedNames,
+        recentRecipeNames: params.recentRecipeNames,
+        intent: params.intent,
+      });
+    } else {
+      const prompt = buildPrompt({
+        pantry: params.pantry,
+        preferences: params.preferences,
+        freeTextRequest: params.freeTextRequest,
+        count: params.count,
+        previousFailures: params.previousFailures,
+        acceptedNames: params.acceptedNames,
+        recentRecipeNames: params.recentRecipeNames,
+        intent: params.intent,
+      });
+      const rawGroq = await runGroq({
+        prompt,
+        jsonSchema: GROQ_PANTRY_RECIPES_SCHEMA,
+        maxOutputTokens: 4096,
+        temperature: getConfiguredGeminiTemperature(),
+        timeoutMs: 15_000,
+      });
+      res = parseGroqRecipesPayload(rawGroq);
+    }
+
+    if (res.ok) {
+      return { ...res, provider };
+    }
+
+    lastResult = res;
+    if (!isFailoverErrorCode(res.errorCode)) {
+      return { ...res, provider };
+    }
+  }
+
+  return lastResult;
+}
