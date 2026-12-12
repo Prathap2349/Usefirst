@@ -1,7 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import Link from 'next/link';
 import { HeroDishCutout } from '@/components/HeroDishCutout';
 
 export default function LandingPage() {
+  const hasCustomCutout = fs.existsSync(
+    path.join(process.cwd(), 'public', 'images', 'hero-dish-cutout.png')
+  );
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111512] dark:bg-[#0B0E0C] dark:text-[#F2F5F2]">
       {/* Minimal Top Bar */}
@@ -46,7 +51,7 @@ export default function LandingPage() {
               UseFirst
             </h1>
             <div className="-mt-16 sm:-mt-24 md:-mt-28">
-              <HeroDishCutout />
+              <HeroDishCutout hasCustomCutout={hasCustomCutout} />
             </div>
           </div>
 

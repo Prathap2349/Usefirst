@@ -99,18 +99,24 @@ textarea:focus-visible {
 }
 
 .hero-metallic-sweep {
+  --hero-text-color: #111512;
   background-image: linear-gradient(
     110deg,
-    currentColor 38%,
+    var(--hero-text-color) 38%,
     #2e6f51 48%,
     #c97a1e 50%,
-    currentColor 62%
+    var(--hero-text-color) 62%
   );
   background-size: 240% 100%;
   -webkit-background-clip: text;
   background-clip: text;
+  -webkit-text-fill-color: transparent;
   color: transparent;
   animation: heroMetallicSweep 10s ease-in-out infinite;
+}
+
+html.dark .hero-metallic-sweep {
+  --hero-text-color: #f2f5f2;
 }
 
 @media (prefers-reduced-motion: reduce) {
