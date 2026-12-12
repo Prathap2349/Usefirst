@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
+import { KitchenAssistantDrawer } from '@/components/KitchenAssistantDrawer';
 import { PantrySection } from '@/components/PantrySection';
 import { PreferencesSection } from '@/components/PreferencesSection';
 import { ResultsSection } from '@/components/ResultsSection';
@@ -347,15 +348,18 @@ export default function AppWorkspacePage() {
                 Quick ideas checked against your actual pantry, Today priorities, and {preferences.maxCookingMinutes}-minute limit.
               </p>
             </div>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => triggerQuickAction('Surprise me with a practical recipe using my pantry and preferences.')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-95 disabled:opacity-60"
-            >
-              <Wand2 className="h-3.5 w-3.5" />
-              <span>Surprise Me</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <KitchenAssistantDrawer onUseQuery={(q) => triggerQuickAction(q)} />
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => triggerQuickAction('Surprise me with a practical recipe using my pantry and preferences.')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-95 disabled:opacity-60"
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                <span>Surprise Me</span>
+              </button>
+            </div>
           </div>
 
           {(todayItems.length > 0 || soonItems.length > 0 || expiringItems.length > 0) && (

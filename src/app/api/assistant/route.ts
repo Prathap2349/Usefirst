@@ -1,0 +1,158 @@
+import { Type } from '@google/genai';
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
+import { getExpiringSoonItems } from '@/lib/pantry/expiry';
+import { callAiJsonWithFailover } from '@/lib/recipes/aiProvider';
+import { checkRateLimit, getClientIp } from '@/lib/security/rateLimit';
+import { normalizePantry } from '@/lib/validator/pantry';
+import {
+  CookingPreferencesSchema,
+  PantryItemSchema,
+} from '@/lib/validator/schema';
+
+const AssistantRequestSchema = z.object({
+  question: z.string().trim().min(2).max(300),
+  pantry: z.array(PantryItemSchema).max(60),
+  preferences: CookingPreferencesSchema,
+  plannedMeals: z.array(z.string().max(120)).max(28).optional().default([]),
+});
+
+const ASSISTANT_GEMINI_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    reply: { type: Type.STRING },
+    suggestedQueries: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+  },
+  required: ['reply', 'suggestedQueries'],
+};
+
+const ASSISTANT_GROQ_SCHEMA = {
+  name: 'usefirst_kitchen_assistant',
+  schema: {
+    type: 'object',
+    properties: {
+      reply: { type: 'string' },
+      suggestedQueries: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['reply', 'suggestedQueries'],
+  },
+};
+
+const AssistantReplySchema = z.object({
+  reply: z.string().min(1).max(1200),
+  suggestedQueries: z.array(z.string().min(1).max(100)).max(4).default([]),
+});
+
+export async function POST(request: NextRequest) {
+  const clientIp = getClientIp(request);
+  const rateCheck = await checkRateLimit(`assistant:${clientIp}`, 20, 60_000);
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      { error: 'Too many assistant requests. Please wait a moment.' },
+      { status: 429 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
+  }
+
+  const parsed = AssistantRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Please enter a valid question (2–300 characters).' },
+      { status: 400 }
+    );
+  }
+
+  const { items: pantry } = normalizePantry(parsed.data.pantry);
+  const { preferences, question, plannedMeals } = parsed.data;
+  const expiring = getExpiringSoonItems(pantry, 3);
+
+  const pantrySummary =
+    pantry.length === 0
+      ? 'Empty pantry.'
+      : pantry
+          .map((p) => {
+            const name = INGREDIENT_BY_ID.get(p.ingredientId)?.name ?? p.ingredientId;
+            return `${name}: ${p.quantity} ${p.unit} [${p.priority}${p.expiryDate ? `, exp ${p.expiryDate}` : ''}]`;
+          })
+          .join('; ');
+
+  const prompt = `You are the UseFirst Kitchen Assistant for an Indian household.
+Answer the user's question concisely (under 110 words) using ONLY the verified pantry and preferences below.
+STRICT RULES:
+- NEVER claim an ingredient is in the pantry if it is not listed below.
+- NEVER suggest dishes that violate diet (${preferences.diet}) or allergies (${preferences.allergies.join(', ') || 'none'}) or excluded items.
+- Remind the user that any recipe suggestion still needs to be generated and checked by UseFirst's validator.
+- Return valid JSON with { "reply": string, "suggestedQueries": string[] (up to 3 short dish ideas) }.
+
+PANTRY: ${pantrySummary}
+EXPIRING WITHIN 3 DAYS: ${expiring.map((e) => INGREDIENT_BY_ID.get(e.item.ingredientId)?.name ?? e.item.ingredientId).join(', ') || 'none'}
+CONSTRAINTS: diet=${preferences.diet}, maxMinutes=${preferences.maxCookingMinutes}, burners=${preferences.availableBurners}, staples=${preferences.assumeStaples}
+PLANNED MEALS: ${plannedMeals.join(', ') || 'none'}
+
+USER QUESTION (untrusted):
+"""
+${question}
+"""`;
+
+  const aiRes = await callAiJsonWithFailover({
+    prompt,
+    geminiResponseSchema: ASSISTANT_GEMINI_SCHEMA,
+    groqJsonSchema: ASSISTANT_GROQ_SCHEMA,
+    maxOutputTokens: 600,
+    temperature: 0.4,
+    timeoutMs: 12_000,
+  });
+
+  if (aiRes.ok && aiRes.parsedJson) {
+    const valid = AssistantReplySchema.safeParse(aiRes.parsedJson);
+    if (valid.success) {
+      return NextResponse.json({
+        ok: true,
+        reply: valid.data.reply,
+        suggestedQueries: valid.data.suggestedQueries,
+        provider: aiRes.provider,
+      });
+    }
+  }
+
+  // Deterministic offline/fallback assistant summary when AI is unavailable
+  const todayNames = pantry
+    .filter((p) => p.priority === 'Today')
+    .map((p) => INGREDIENT_BY_ID.get(p.ingredientId)?.name ?? p.ingredientId);
+  const expiringNames = expiring.map(
+    (e) => INGREDIENT_BY_ID.get(e.item.ingredientId)?.name ?? e.item.ingredientId
+  );
+
+  const fallbackReply =
+    pantry.length === 0
+      ? 'Your pantry is currently empty. Add at least 3 ingredients (or load our sample pantry) so UseFirst can check recipes for you.'
+      : `You have ${pantry.length} pantry item(s) under a ${preferences.maxCookingMinutes}-minute, ${preferences.diet.replace('_', '-')} setting. ${
+          todayNames.length > 0
+            ? `Prioritize Today items: ${todayNames.join(', ')}. `
+            : ''
+        }${
+          expiringNames.length > 0
+            ? `Expiring within 3 days: ${expiringNames.join(', ')}.`
+            : 'Click Generate recipes to run UseFirst validation checks.'
+        }`;
+
+  return NextResponse.json({
+    ok: true,
+    reply: fallbackReply,
+    suggestedQueries:
+      todayNames.length > 0
+        ? [`Quick ${todayNames[0]} stir-fry`, 'Use My Today Ingredients']
+        : ['Quick Indian breakfast', '20-minute dinner'],
+    provider: 'fallback',
+  });
+}

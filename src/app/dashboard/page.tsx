@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
+import { KitchenAssistantDrawer } from '@/components/KitchenAssistantDrawer';
 import { INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
+import {
+  formatExpiryCountdown,
+  getExpiringSoonItems,
+} from '@/lib/pantry/expiry';
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -39,6 +44,7 @@ export default function DashboardPage() {
   const todayItems = pantry.filter((i) => i.priority === 'Today');
   const soonItems = pantry.filter((i) => i.priority === 'Soon');
   const normalItems = pantry.filter((i) => i.priority === 'Normal');
+  const expiringSoon = getExpiringSoonItems(pantry, 3);
   const unpurchasedCount = shoppingList.filter((s) => !s.purchased).length;
 
   const isBrandNew =
@@ -136,6 +142,36 @@ export default function DashboardPage() {
               </div>
             </section>
 
+            {/* Expiring Soon Rescue Banner */}
+            {expiringSoon.length > 0 && (
+              <section
+                aria-label="Ingredients expiring soon"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-5 py-4 text-xs text-[var(--badge-warn-text)]"
+              >
+                <div>
+                  <p className="font-semibold">
+                    Expiring soon ({expiringSoon.length} item{expiringSoon.length === 1 ? '' : 's'} within 3 days)
+                  </p>
+                  <p className="mt-1">
+                    {expiringSoon
+                      .slice(0, 4)
+                      .map(
+                        ({ item, daysLeft }) =>
+                          `${INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId} (${formatExpiryCountdown(daysLeft)})`
+                      )
+                      .join(' • ')}
+                  </p>
+                </div>
+                <Link
+                  href="/app"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-4 py-2 font-semibold text-white hover:opacity-95"
+                >
+                  <span>Cook with these</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </section>
+            )}
+
             {/* Quick Links Row */}
             <div className="flex flex-wrap gap-2.5 text-xs">
               <Link
@@ -159,6 +195,7 @@ export default function DashboardPage() {
                 <Bookmark className="h-3.5 w-3.5 text-[var(--primary-forest)]" />
                 <span>Saved recipes ({savedRecipes.length})</span>
               </Link>
+              <KitchenAssistantDrawer />
             </div>
 
             {/* Main Grid */}

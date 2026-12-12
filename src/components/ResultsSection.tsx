@@ -31,6 +31,11 @@ import { getDefaultPurchaseQuantity } from '@/lib/ingredients/dictionary';
 import { normalizeRecipeName } from '@/lib/recipes/ranking';
 import { getRecipeVisual } from '@/lib/recipes/visuals';
 import {
+  scaleIngredientQuantity,
+  scaleRecipeForDisplay,
+  SERVING_MULTIPLIER_OPTIONS,
+} from '@/lib/recipes/scaleRecipe';
+import {
   DayOfWeek,
   GenerateRecipesResponse,
   MealSlotType,
@@ -68,6 +73,7 @@ export function ResultsSection({
 
   const [selectedRecipe, setSelectedRecipe] =
     useState<ValidatedRecipeEntry | null>(null);
+  const [targetServings, setTargetServings] = useState<number>(2);
   const [cookingTarget, setCookingTarget] = useState<{
     recipe: RecipeCandidate;
     signature: string;
@@ -858,25 +864,61 @@ export function ResultsSection({
                 </button>
               </div>
 
-              <div className="flex flex-wrap gap-2 text-xs">
-                <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
-                  Time: <strong>{selectedRecipe.candidate.cookingMinutes} min</strong> (AI-estimated)
-                </span>
-                <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
-                  Servings: <strong>{selectedRecipe.candidate.servings}</strong>
-                </span>
-                <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
-                  Burners: <strong>{selectedRecipe.candidate.maxConcurrentBurners}</strong> (AI-declared)
-                </span>
-                <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
-                  Equipment: <strong>{selectedRecipe.candidate.requiredEquipment.join(', ')}</strong>
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap gap-2">
+                  <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
+                    Time: <strong>{selectedRecipe.candidate.cookingMinutes} min (AI-est.)</strong>
+                  </span>
+                  <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
+                    Burners: <strong>{selectedRecipe.candidate.maxConcurrentBurners}</strong>
+                  </span>
+                  <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
+                    Equipment: <strong>{selectedRecipe.candidate.requiredEquipment.join(', ')}</strong>
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5" aria-label="Scale servings">
+                  <span className="text-[var(--text-muted)]">Servings:</span>
+                  {SERVING_MULTIPLIER_OPTIONS.map((srv) => (
+                    <button
+                      key={srv}
+                      type="button"
+                      onClick={() => setTargetServings(srv)}
+                      className={`min-h-[30px] rounded-lg border px-2.5 py-1 font-semibold transition ${
+                        targetServings === srv
+                          ? 'border-[var(--primary-forest)] bg-[var(--primary-forest)] text-white'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-charcoal)]'
+                      }`}
+                    >
+                      {srv}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  Ingredients from your pantry &amp; staples
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Ingredients from your pantry &amp; staples ({targetServings} servings)
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const scaled = scaleRecipeForDisplay(
+                        selectedRecipe.candidate,
+                        targetServings
+                      );
+                      setCookingTarget({
+                        recipe: scaled,
+                        signature: selectedRecipe.validation.normalizedSignature,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
+                  >
+                    <Play className="h-3 w-3" aria-hidden="true" />
+                    <span>Cook ({targetServings} servings)</span>
+                  </button>
+                </div>
                 <ul className="mt-2 divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)]">
                   {selectedRecipe.validation.usedIngredients.map((ing) => (
                     <li
@@ -892,7 +934,7 @@ export function ResultsSection({
                         )}
                       </span>
                       <span className="text-[var(--text-charcoal)]">
-                        {ing.required} {ing.unit}
+                        {scaleIngredientQuantity(ing.required, targetServings, 2)} {ing.unit}
                       </span>
                     </li>
                   ))}

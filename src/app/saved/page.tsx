@@ -19,13 +19,21 @@ import { useAppStore } from '@/components/AppStoreProvider';
 import { CookingModeModal } from '@/components/CookingModeModal';
 import { WatchAndCook } from '@/components/WatchAndCook';
 import { getRecipeVisual } from '@/lib/recipes/visuals';
+import { validateRecipeCandidate } from '@/lib/validator/engine';
 import { RecipeCandidate, SavedRecipeRecord } from '@/lib/types';
 
 export default function SavedRecipesPage() {
-  const { isOnline, savedRecipes, removeSavedRecipe, toggleFavouriteRecipe } =
-    useAppStore();
+  const {
+    isOnline,
+    pantry,
+    preferences,
+    savedRecipes,
+    removeSavedRecipe,
+    toggleFavouriteRecipe,
+  } = useAppStore();
   const [query, setQuery] = useState('');
   const [favOnly, setFavOnly] = useState(false);
+  const [cookableOnly, setCookableOnly] = useState(false);
   const [inspecting, setInspecting] = useState<SavedRecipeRecord | null>(null);
   const [cookingTarget, setCookingTarget] = useState<{
     recipe: RecipeCandidate;
@@ -36,13 +44,19 @@ export default function SavedRecipesPage() {
     const q = query.trim().toLowerCase();
     return savedRecipes.filter((rec) => {
       if (favOnly && !rec.isFavourite) return false;
+      if (
+        cookableOnly &&
+        !validateRecipeCandidate(rec.candidate, pantry, preferences).passed
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         rec.candidate.name.toLowerCase().includes(q) ||
         rec.candidate.description.toLowerCase().includes(q)
       );
     });
-  }, [favOnly, query, savedRecipes]);
+  }, [cookableOnly, favOnly, pantry, preferences, query, savedRecipes]);
 
   return (
     <div className="min-h-screen bg-[var(--bg-ivory)] pb-24 text-[var(--text-charcoal)] md:pb-8">
@@ -83,7 +97,7 @@ export default function SavedRecipesPage() {
               type="button"
               onClick={() => setFavOnly((f) => !f)}
               aria-pressed={favOnly}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
                 favOnly
                   ? 'border-[var(--terracotta)] bg-[var(--badge-danger-bg)] text-[var(--terracotta)]'
                   : 'border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-charcoal)]'
@@ -91,6 +105,20 @@ export default function SavedRecipesPage() {
             >
               <Heart className={`h-3.5 w-3.5 ${favOnly ? 'fill-current' : ''}`} />
               <span>Favourites</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCookableOnly((c) => !c)}
+              aria-pressed={cookableOnly}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                cookableOnly
+                  ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-charcoal)]'
+              }`}
+            >
+              <UtensilsCrossed className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Cookable now</span>
             </button>
           </div>
         </div>

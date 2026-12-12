@@ -170,6 +170,33 @@ export default function ShoppingListPage() {
 
   const completedCount = shoppingList.filter((s) => s.purchased).length;
 
+  const handleBatchAddPurchasedToPantry = () => {
+    const purchased = shoppingList.filter((s) => s.purchased);
+    let addedCount = 0;
+    for (const item of purchased) {
+      const targetId =
+        item.ingredientId ??
+        (() => {
+          const res = resolveIngredientAlias(item.name);
+          return res.status === 'matched' ? res.ingredient.id : null;
+        })();
+      if (!targetId) continue;
+      addOrMergePantryItem({
+        ingredientId: targetId,
+        quantity: item.quantity,
+        unit: (item.unit as Unit) || 'piece',
+        priority: 'Normal',
+      });
+      addedCount += 1;
+    }
+    if (addedCount > 0) {
+      clearCompletedShopping();
+      showToast(`Moved ${addedCount} purchased item(s) to your pantry.`);
+    } else {
+      showToast('None of the purchased items matched canonical pantry ingredients.');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--bg-ivory)] pb-24 text-[var(--text-charcoal)] md:pb-8">
       <AppNavbar />
@@ -186,14 +213,25 @@ export default function ShoppingListPage() {
           </div>
 
           {completedCount > 0 && (
-            <button
-              type="button"
-              onClick={clearCompletedShopping}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Clear completed ({completedCount})</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleBatchAddPurchasedToPantry}
+                aria-label={`Move ${completedCount} purchased items to pantry`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--badge-passed-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--badge-passed-text)] hover:opacity-90"
+              >
+                <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Move purchased to pantry ({completedCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={clearCompletedShopping}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Clear completed ({completedCount})</span>
+              </button>
+            </div>
           )}
         </div>
 

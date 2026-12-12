@@ -4,21 +4,19 @@ import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  BellRing,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   ListChecks,
-  Pause,
   Play,
-  RotateCcw,
-  Timer,
   Video,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/components/AppStoreProvider';
+import { StepTimersPanel } from '@/components/StepTimersPanel';
 import { resolveIngredientAlias } from '@/lib/ingredients/dictionary';
 import { RecipeCandidate } from '@/lib/types';
 import {
@@ -32,36 +30,6 @@ interface CookingModeModalProps {
   recipe: RecipeCandidate | null;
   videoId?: string;
   onClose: () => void;
-}
-
-function detectStepMinutes(stepText: string): number | null {
-  const match = stepText.match(/(\d+)\s*(?:min|mins|minute|minutes)\b/i);
-  if (!match) return null;
-  const val = Number(match[1]);
-  return Number.isFinite(val) && val >= 1 && val <= 120 ? val : null;
-}
-
-function playGentleChime() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(660, ctx.currentTime);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.6);
-  } catch {
-    // Ignore audio errors if blocked
-  }
 }
 
 export function CookingModeModal({
@@ -80,12 +48,6 @@ export function CookingModeModal({
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [showIngredients, setShowIngredients] = useState(false);
   const [finished, setFinished] = useState(false);
-
-  // Adjustable timer state
-  const [durationMinutes, setDurationMinutes] = useState(5);
-  const [secondsLeft, setSecondsLeft] = useState(300);
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [timerCompletedAlert, setTimerCompletedAlert] = useState(false);
 
   // Cooked pantry deduction state
   const [deductionQuantities, setDeductionQuantities] = useState<
@@ -124,25 +86,6 @@ export function CookingModeModal({
     return rows;
   }, [pantry, recipe]);
 
-  useEffect(() => {
-    if (!timerRunning || !open) return;
-    const id = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          setTimerCompletedAlert(true);
-          playGentleChime();
-          if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            navigator.vibrate([200, 100, 200]);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [open, timerRunning]);
-
   // Keep screen awake while cooking mode is open (where supported)
   useEffect(() => {
     if (!open || typeof navigator === 'undefined' || !('wakeLock' in navigator)) {
@@ -165,16 +108,48 @@ export function CookingModeModal({
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [open, onClose]);
+
   if (!open || !recipe) return null;
 
   const totalSteps = recipe.steps.length;
   const currentStepText = recipe.steps[stepIdx] ?? '';
-  const detectedMins = detectStepMinutes(currentStepText);
   const isDone = completedSteps.includes(stepIdx);
 
+  const readStepAloud = () => {
+    if (
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window) ||
+      !currentStepText
+    ) {
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(
+      `Step ${stepIdx + 1}. ${currentStepText}`
+    );
+    window.speechSynthesis.speak(utter);
+  };
+
   const handleExit = () => {
-    setTimerRunning(false);
-    setTimerCompletedAlert(false);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     setActiveTab('steps');
     setVideoPlaying(false);
     setShowAddVideoHint(false);
@@ -186,24 +161,11 @@ export function CookingModeModal({
     onClose();
   };
 
-  const applyTimerDuration = (mins: number) => {
-    const safe = Math.max(1, Math.min(180, Math.round(mins)));
-    setTimerRunning(false);
-    setTimerCompletedAlert(false);
-    setDurationMinutes(safe);
-    setSecondsLeft(safe * 60);
-  };
-
   const goToStep = (nextIdx: number) => {
-    setStepIdx(nextIdx);
-    setTimerRunning(false);
-    setTimerCompletedAlert(false);
-    const stepText = recipe.steps[nextIdx] ?? '';
-    const stepMins = detectStepMinutes(stepText);
-    if (stepMins) {
-      setDurationMinutes(stepMins);
-      setSecondsLeft(stepMins * 60);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
+    setStepIdx(nextIdx);
   };
 
   const toggleStepComplete = (idx: number) => {
@@ -213,7 +175,6 @@ export function CookingModeModal({
   };
 
   const openFinishScreen = () => {
-    setTimerRunning(false);
     const initMap: Record<string, number> = {};
     for (const row of pantryMatches) {
       initMap[row.ingredientId] = row.usedQty;
@@ -240,9 +201,6 @@ export function CookingModeModal({
     }
     setPantryUpdated(true);
   };
-
-  const minsStr = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
-  const secsStr = String(secondsLeft % 60).padStart(2, '0');
 
   return (
     <div
@@ -552,106 +510,29 @@ export function CookingModeModal({
             <>
             {/* Step Card */}
             <div className="my-auto space-y-5">
-              {/* Adjustable Timer Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
-                <div className="flex items-center gap-3">
-                  <Timer className="h-5 w-5 text-[var(--accent-turmeric)]" aria-hidden="true" />
-                  <span className="font-mono text-2xl font-bold text-[var(--text-charcoal)]">
-                    {minsStr}:{secsStr}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTimerCompletedAlert(false);
-                        setTimerRunning((r) => !r);
-                      }}
-                      className="rounded-lg bg-[var(--primary-forest)] px-3 py-1.5 text-xs font-medium text-white"
-                    >
-                      {timerRunning ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Pause className="h-3.5 w-3.5" /> Pause
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1">
-                          <Play className="h-3.5 w-3.5" /> Start
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => applyTimerDuration(durationMinutes)}
-                      className="rounded-lg border border-[var(--border-subtle)] p-1.5 hover:bg-[var(--bg-warm)]"
-                      aria-label="Reset timer"
-                    >
-                      <RotateCcw className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  {detectedMins && (
-                    <button
-                      type="button"
-                      onClick={() => applyTimerDuration(detectedMins)}
-                      className="rounded-lg border border-[var(--accent-turmeric)] bg-[var(--badge-warn-bg)] px-2.5 py-1 font-medium text-[var(--badge-warn-text)]"
-                    >
-                      Step: {detectedMins}m
-                    </button>
-                  )}
-                  {[1, 3, 5, 10, 15].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => applyTimerDuration(m)}
-                      className={`rounded-lg border px-2 py-1 ${
-                        durationMinutes === m
-                          ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] font-semibold text-[var(--badge-passed-text)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)]'
-                      }`}
-                    >
-                      {m}m
-                    </button>
-                  ))}
-                  <input
-                    type="number"
-                    min={1}
-                    max={180}
-                    value={durationMinutes}
-                    onChange={(e) => applyTimerDuration(Number(e.target.value) || 1)}
-                    aria-label="Custom timer minutes"
-                    className="w-14 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2 py-1 text-center text-xs"
-                  />
-                </div>
-              </div>
-
-              {timerCompletedAlert && (
-                <div
-                  role="alert"
-                  className="flex items-center justify-between rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-4 py-3 text-xs font-semibold text-[var(--badge-warn-text)]"
-                >
-                  <span className="flex items-center gap-2">
-                    <BellRing className="h-4 w-4" />
-                    Timer finished! Check your dish before moving on.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setTimerCompletedAlert(false)}
-                    className="underline"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
+              <StepTimersPanel currentStepLabel={`Step ${stepIdx + 1}`} />
 
               <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-sm sm:p-10">
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   <span>
                     Step {stepIdx + 1} of {totalSteps}
                   </span>
-                  <span>
-                    {completedSteps.length}/{totalSteps} completed
-                  </span>
+                  <div className="flex items-center gap-3">
+                    {typeof window !== 'undefined' && 'speechSynthesis' in window && (
+                      <button
+                        type="button"
+                        onClick={readStepAloud}
+                        aria-label="Read current step aloud"
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1 text-[11px] font-medium normal-case text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                      >
+                        <Volume2 className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
+                        <span>Read step</span>
+                      </button>
+                    )}
+                    <span>
+                      {completedSteps.length}/{totalSteps} completed
+                    </span>
+                  </div>
                 </div>
 
                 <p className="mt-6 text-xl leading-relaxed font-medium text-[var(--text-charcoal)] sm:text-2xl">

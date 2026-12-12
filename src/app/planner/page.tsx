@@ -5,14 +5,17 @@ import Link from 'next/link';
 import {
   CalendarDays,
   Check,
+  Copy,
+  Play,
   Plus,
   ShoppingCart,
   Trash2,
 } from 'lucide-react';
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
+import { CookingModeModal } from '@/components/CookingModeModal';
 import { resolveIngredientAlias } from '@/lib/ingredients/dictionary';
-import { DayOfWeek, MealSlotType } from '@/lib/types';
+import { DayOfWeek, MealSlotType, RecipeCandidate } from '@/lib/types';
 
 const DAYS: DayOfWeek[] = [
   'Monday',
@@ -36,12 +39,34 @@ export default function WeeklyPlannerPage() {
     movePlannedMeal,
     togglePlannedMealCompleted,
     addMissingToShoppingList,
+    showToast,
   } = useAppStore();
 
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>('Monday');
   const [selectedSlot, setSelectedSlot] = useState<MealSlotType>('lunch');
   const [selectedSavedSig, setSelectedSavedSig] = useState('');
   const [customMealName, setCustomMealName] = useState('');
+  const [cookingTarget, setCookingTarget] = useState<{
+    recipe: RecipeCandidate;
+    videoId?: string;
+  } | null>(null);
+  const [copyFromDay, setCopyFromDay] = useState<DayOfWeek | ''>('');
+
+  const handleCopyDay = (targetDay: DayOfWeek) => {
+    if (!copyFromDay || copyFromDay === targetDay) return;
+    const sourceMeals = mealPlan.filter((m) => m.day === copyFromDay);
+    for (const m of sourceMeals) {
+      addPlannedMeal({
+        day: targetDay,
+        slot: m.slot,
+        recipeName: m.recipeName,
+        recipeSignature: m.recipeSignature,
+        candidate: m.candidate,
+      });
+    }
+    showToast(`Copied ${sourceMeals.length} meal(s) from ${copyFromDay} to ${targetDay}.`);
+    setCopyFromDay('');
+  };
 
   const handleAddMeal = (e: React.FormEvent) => {
     e.preventDefault();
@@ -313,38 +338,93 @@ export default function WeeklyPlannerPage() {
                           {meal.recipeName}
                         </p>
 
-                        <div className="mt-2 flex items-center gap-1.5">
-                          <span className="text-[10px] text-[var(--text-muted)]">
-                            Move:
-                          </span>
-                          <select
-                            value={meal.day}
-                            onChange={(e) =>
-                              movePlannedMeal(
-                                meal.id,
-                                e.target.value as DayOfWeek,
-                                meal.slot
-                              )
-                            }
-                            aria-label={`Move ${meal.recipeName} to another day`}
-                            className="rounded border border-[var(--border-subtle)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px]"
-                          >
-                            {DAYS.map((d) => (
-                              <option key={d} value={d}>
-                                {d.slice(0, 3)}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] text-[var(--text-muted)]">
+                              Move:
+                            </span>
+                            <select
+                              value={meal.day}
+                              onChange={(e) =>
+                                movePlannedMeal(
+                                  meal.id,
+                                  e.target.value as DayOfWeek,
+                                  meal.slot
+                                )
+                              }
+                              aria-label={`Move ${meal.recipeName} to another day`}
+                              className="rounded border border-[var(--border-subtle)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px]"
+                            >
+                              {DAYS.map((d) => (
+                                <option key={d} value={d}>
+                                  {d.slice(0, 3)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {meal.candidate && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const savedVideo = meal.recipeSignature
+                                  ? savedRecipes.find(
+                                      (r) => r.signature === meal.recipeSignature
+                                    )?.video?.videoId
+                                  : undefined;
+                                setCookingTarget({
+                                  recipe: meal.candidate!,
+                                  videoId: savedVideo,
+                                });
+                              }}
+                              aria-label={`Cook ${meal.recipeName}`}
+                              className="inline-flex min-h-[28px] items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
+                            >
+                              <Play className="h-3 w-3" aria-hidden="true" />
+                              <span>Cook</span>
+                            </button>
+                          )}
                         </div>
                       </li>
                     ))}
                   </ul>
+                )}
+                {mealPlan.some((m) => m.day !== day) && (
+                  <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-[var(--border-subtle)] pt-2">
+                    <Copy className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
+                    <select
+                      value={copyFromDay}
+                      onChange={(e) => {
+                        const src = e.target.value as DayOfWeek;
+                        setCopyFromDay(src);
+                        if (src) handleCopyDay(day);
+                      }}
+                      aria-label={`Copy meals from another day into ${day}`}
+                      className="rounded border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]"
+                    >
+                      <option value="">Copy from day…</option>
+                      {DAYS.filter(
+                        (d) => d !== day && mealPlan.some((m) => m.day === d)
+                      ).map((d) => (
+                        <option key={d} value={d}>
+                          Copy {d.slice(0, 3)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
               </section>
             );
           })}
         </div>
       </main>
+
+      <CookingModeModal
+        open={Boolean(cookingTarget)}
+        recipe={cookingTarget?.recipe ?? null}
+        videoId={cookingTarget?.videoId}
+        onClose={() => setCookingTarget(null)}
+      />
     </div>
   );
 }

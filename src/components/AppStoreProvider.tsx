@@ -51,6 +51,7 @@ import {
   VersionConflictError,
   withExponentialBackoff,
 } from '@/lib/supabase/sync';
+import { sanitizeCloudKitchenState } from '@/lib/supabase/sanitizeCloud';
 import {
   ActivityRecord,
   ActivityType,
@@ -211,6 +212,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const syncInFlightRef = useRef(false);
   const lastHandledUserIdRef = useRef<string | null>(null);
   const lastCloudVersionRef = useRef<number | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [undoEntry, setUndoEntry] = useState<{
+    label: string;
+    restore: () => void;
+  } | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -338,25 +344,25 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => media.removeEventListener('change', apply);
   }, [themeMode]);
 
-  const applyCloudStateLocally = useCallback((cloud: CloudKitchenState) => {
-    const cleanSaved = sanitizeSavedRecipes(cloud.saved_recipes ?? []);
-    setPantry(cloud.pantry ?? []);
-    setPreferencesState(cloud.preferences ?? DEFAULT_PREFERENCES);
-    setSavedRecipes(cleanSaved);
-    setHistory(cloud.history ?? []);
-    setShoppingList(cloud.shopping_list ?? []);
-    setMealPlan(cloud.meal_plan ?? []);
-    setActivityLog(cloud.activity_log ?? []);
-    setThemeModeState(cloud.theme_mode ?? 'system');
+  const applyCloudStateLocally = useCallback((rawCloud: CloudKitchenState) => {
+    const cloud = sanitizeCloudKitchenState(rawCloud);
+    setPantry(cloud.pantry);
+    setPreferencesState(cloud.preferences);
+    setSavedRecipes(cloud.saved_recipes);
+    setHistory(cloud.history);
+    setShoppingList(cloud.shopping_list);
+    setMealPlan(cloud.meal_plan);
+    setActivityLog(cloud.activity_log);
+    setThemeModeState(cloud.theme_mode);
 
-    void idbSet(IDB_KEYS.pantry, cloud.pantry ?? []);
-    void idbSet(IDB_KEYS.savedRecipes, cleanSaved);
-    void idbSet(IDB_KEYS.history, cloud.history ?? []);
-    void idbSet(IDB_KEYS.shoppingList, cloud.shopping_list ?? []);
-    void idbSet(IDB_KEYS.mealPlan, cloud.meal_plan ?? []);
-    void idbSet(IDB_KEYS.activityLog, cloud.activity_log ?? []);
-    saveLocalPreferences(cloud.preferences ?? DEFAULT_PREFERENCES);
-    saveThemeMode(cloud.theme_mode ?? 'system');
+    void idbSet(IDB_KEYS.pantry, cloud.pantry);
+    void idbSet(IDB_KEYS.savedRecipes, cloud.saved_recipes);
+    void idbSet(IDB_KEYS.history, cloud.history);
+    void idbSet(IDB_KEYS.shoppingList, cloud.shopping_list);
+    void idbSet(IDB_KEYS.mealPlan, cloud.meal_plan);
+    void idbSet(IDB_KEYS.activityLog, cloud.activity_log);
+    saveLocalPreferences(cloud.preferences);
+    saveThemeMode(cloud.theme_mode);
 
     setStorageModeState('cloud');
     saveStorageMode('cloud');
@@ -677,6 +683,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const removePantryItem = useCallback(
     (ingredientId: string) => {
+      const removedItem = pantry.find((item) => item.ingredientId === ingredientId);
       setPantry((prev) => {
         const next = prev.filter((item) => item.ingredientId !== ingredientId);
         void idbSet(IDB_KEYS.pantry, next);
@@ -685,8 +692,28 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       markLocalMutated();
       const label = INGREDIENT_BY_ID.get(ingredientId)?.name ?? ingredientId;
       appendActivity('pantry_updated', `Removed ${label}`);
+
+      if (removedItem) {
+        if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+        setUndoEntry({
+          label: `Removed ${label}`,
+          restore: () => {
+            setPantry((prev) => {
+              if (prev.some((p) => p.ingredientId === removedItem.ingredientId)) {
+                return prev;
+              }
+              const next = [...prev, removedItem];
+              void idbSet(IDB_KEYS.pantry, next);
+              return next;
+            });
+            markLocalMutated();
+            showToast(`Restored ${label} to pantry.`);
+          },
+        });
+        undoTimerRef.current = setTimeout(() => setUndoEntry(null), 5000);
+      }
     },
-    [appendActivity, markLocalMutated]
+    [appendActivity, markLocalMutated, pantry, showToast]
   );
 
   const loadSamplePantry = useCallback(() => {
@@ -735,6 +762,25 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       setPantry(nextPantry);
       void idbSet(IDB_KEYS.pantry, nextPantry);
+
+      // Auto-complete matching uncompleted planned meal(s)
+      const normCooked = normalizeRecipeName(recipeName);
+      setMealPlan((prev) => {
+        let changed = false;
+        const next = prev.map((m) => {
+          if (!m.completed && normalizeRecipeName(m.recipeName) === normCooked) {
+            changed = true;
+            return { ...m, completed: true };
+          }
+          return m;
+        });
+        if (changed) {
+          void idbSet(IDB_KEYS.mealPlan, next);
+          return next;
+        }
+        return prev;
+      });
+
       markLocalMutated();
       appendActivity(
         'pantry_updated',
@@ -1542,13 +1588,25 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         onCancel={() => void resolveConflictWithLocal()}
       />
 
-      {toastMessage && (
+      {(toastMessage || undoEntry) && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed right-4 bottom-20 z-50 rounded-xl border border-[var(--border-subtle)] bg-[var(--primary-forest)] px-4 py-2.5 text-xs font-medium text-white shadow-lg md:bottom-4"
+          className="fixed right-4 bottom-20 z-50 flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--primary-forest)] px-4 py-2.5 text-xs font-medium text-white shadow-lg md:bottom-4"
         >
-          {toastMessage}
+          <span>{undoEntry ? undoEntry.label : toastMessage}</span>
+          {undoEntry && (
+            <button
+              type="button"
+              onClick={() => {
+                undoEntry.restore();
+                setUndoEntry(null);
+              }}
+              className="rounded-lg bg-white/20 px-2.5 py-1 font-semibold text-white hover:bg-white/30"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
     </AppStoreContext.Provider>

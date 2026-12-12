@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import {
+  formatExpiryCountdown,
+  getDaysUntilExpiry,
+  getExpiringSoonItems,
+} from '@/lib/pantry/expiry';
+import {
   INGREDIENT_BY_ID,
   searchIngredients,
 } from '@/lib/ingredients/dictionary';
@@ -79,6 +84,7 @@ export function PantrySection({
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const searchResult = useMemo(() => searchIngredients(query), [query]);
+  const expiringSoon = useMemo(() => getExpiringSoonItems(pantry, 3), [pantry]);
 
   const isItemLow = (item: PantryItem) => {
     if (item.isLow) return true;
@@ -94,7 +100,10 @@ export function PantrySection({
         return item.priority === filterTab;
       }
       if (filterTab === 'low') return isItemLow(item);
-      if (filterTab === 'expiring') return Boolean(item.expiryDate);
+      if (filterTab === 'expiring') {
+        const days = getDaysUntilExpiry(item.expiryDate);
+        return days !== null && days <= 3;
+      }
       return true;
     });
 
@@ -431,7 +440,13 @@ export function PantrySection({
               { key: 'Soon', label: 'Soon' },
               { key: 'Normal', label: 'Normal' },
               { key: 'low', label: 'Low Quantity' },
-              { key: 'expiring', label: 'Expiring Soon' },
+              {
+                key: 'expiring',
+                label:
+                  expiringSoon.length > 0
+                    ? `Expiring Soon (${expiringSoon.length})`
+                    : 'Expiring Soon',
+              },
             ] as const
           ).map((tab) => (
             <button
@@ -447,6 +462,33 @@ export function PantrySection({
               {tab.label}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Expiry Rescue Alert (<=3 days) */}
+      {expiringSoon.length > 0 && (
+        <div
+          role="status"
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-3.5 py-2.5 text-xs text-[var(--badge-warn-text)]"
+        >
+          <span>
+            <strong>Expiring soon:</strong>{' '}
+            {expiringSoon
+              .slice(0, 3)
+              .map(
+                ({ item, daysLeft }) =>
+                  `${INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId} (${formatExpiryCountdown(daysLeft)})`
+              )
+              .join(', ')}
+            {expiringSoon.length > 3 ? ` +${expiringSoon.length - 3} more` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => setFilterTab('expiring')}
+            className="font-semibold underline"
+          >
+            View expiring
+          </button>
         </div>
       )}
 
