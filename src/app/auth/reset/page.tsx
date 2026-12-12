@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -14,6 +14,10 @@ import {
 } from 'lucide-react';
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
+import {
+  isTurnstileEnabled,
+  TurnstileWidget,
+} from '@/components/TurnstileWidget';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 function getPasswordStrengthLabel(password: string): {
@@ -48,12 +52,25 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const t = setTimeout(() => setCooldownSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldownSeconds]);
 
   const strength = getPasswordStrengthLabel(password);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cooldownSeconds > 0) return;
     setErrorMsg(null);
+    if (isTurnstileEnabled() && !captchaToken) {
+      setErrorMsg('Please complete the verification check before continuing.');
+      return;
+    }
 
     if (password.length < 8) {
       setErrorMsg('Password must be at least 8 characters long.');
@@ -74,14 +91,8 @@ export default function ResetPasswordPage() {
     try {
       const { error } = await client.auth.updateUser({ password });
       if (error) {
-        const lower = error.message.toLowerCase();
-        if (lower.includes('session') || lower.includes('token')) {
-          setErrorMsg(
-            'Your password reset link has expired or is invalid. Please request a new reset email.'
-          );
-        } else {
-          setErrorMsg('Could not update password. Please try again.');
-        }
+        setCooldownSeconds((prev) => Math.min(60, Math.max(2, prev * 2 || 2)));
+        setErrorMsg('Could not update password. Your reset link may have expired.');
         return;
       }
       setDone(true);
@@ -206,13 +217,19 @@ export default function ResetPasswordPage() {
                 </div>
               )}
 
+              <TurnstileWidget onToken={setCaptchaToken} />
+
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || cooldownSeconds > 0}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary-forest)] px-4 py-3 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)] disabled:opacity-60"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                <span>Update password</span>
+                <span>
+                  {cooldownSeconds > 0
+                    ? `Please wait ${cooldownSeconds}s`
+                    : 'Update password'}
+                </span>
               </button>
             </form>
           )}

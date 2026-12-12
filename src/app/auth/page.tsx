@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -16,6 +16,10 @@ import {
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import {
+  isTurnstileEnabled,
+  TurnstileWidget,
+} from '@/components/TurnstileWidget';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 function sanitizeNextPath(raw: string | null): string {
@@ -32,20 +36,11 @@ function mapAuthError(rawMessage: string): {
   needsConfirmation?: boolean;
 } {
   const lower = rawMessage.toLowerCase();
-  if (lower.includes('invalid login credentials')) {
-    return { message: 'Incorrect email or password. Please check and try again.' };
-  }
   if (lower.includes('email not confirmed')) {
     return {
       message:
         'Please confirm your email address before signing in. Check your inbox or resend the confirmation email below.',
       needsConfirmation: true,
-    };
-  }
-  if (lower.includes('already registered') || lower.includes('user already exists')) {
-    return {
-      message:
-        'An account with this email already exists. Try signing in or resetting your password.',
     };
   }
   if (lower.includes('rate limit') || lower.includes('too many requests')) {
@@ -58,7 +53,9 @@ function mapAuthError(rawMessage: string): {
       message: 'Network error while contacting authentication service. Please check your connection.',
     };
   }
-  return { message: rawMessage || 'Authentication failed. Please try again.' };
+  return {
+    message: 'Unable to complete authentication. Please verify your details and try again.',
+  };
 }
 
 function GoogleMark() {
@@ -103,6 +100,24 @@ function AuthPageInner() {
   const [confirmClearSignOut, setConfirmClearSignOut] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(urlError);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [, setFailedAttempts] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const t = setTimeout(() => setCooldownSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldownSeconds]);
+
+  const recordAuthFailure = () => {
+    setFailedAttempts((prev) => {
+      const next = prev + 1;
+      const delay = Math.min(60, 2 ** Math.min(next, 6));
+      setCooldownSeconds(delay);
+      return next;
+    });
+  };
 
   const handleGoogleSignIn = async () => {
     const client = getSupabaseBrowserClient();
@@ -154,8 +169,13 @@ function AuthPageInner() {
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cooldownSeconds > 0) return;
     const client = getSupabaseBrowserClient();
     if (!client) return;
+    if (isTurnstileEnabled() && !captchaToken) {
+      setErrorMsg('Please complete the verification check before continuing.');
+      return;
+    }
     setErrorMsg(null);
     setInfoMsg(null);
     setShowResend(false);
@@ -165,9 +185,15 @@ function AuthPageInner() {
       if (mode === 'forgot') {
         const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: `${window.location.origin}/auth/reset`,
+          ...(captchaToken ? { captchaToken } : {}),
         });
-        if (error) setErrorMsg(mapAuthError(error.message).message);
-        else setInfoMsg('Password reset link sent to your email.');
+        if (error) {
+          recordAuthFailure();
+        }
+        // Generic response so email existence is never disclosed
+        setInfoMsg(
+          'If an account matches that email, a password reset link has been sent.'
+        );
       } else if (mode === 'signup') {
         if (password.length < 8) {
           setErrorMsg('Password must be at least 8 characters.');
@@ -178,31 +204,40 @@ function AuthPageInner() {
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+            ...(captchaToken ? { captchaToken } : {}),
           },
         });
         if (error) {
+          recordAuthFailure();
           setErrorMsg(mapAuthError(error.message).message);
         } else {
+          setFailedAttempts(0);
           setShowResend(true);
           setInfoMsg(
-            'Account created. Check your email to confirm your address before signing in.'
+            'If this email is eligible, a confirmation link has been sent. Please check your inbox.'
           );
         }
       } else {
         const { error } = await client.auth.signInWithPassword({
           email: email.trim(),
           password,
+          options: {
+            ...(captchaToken ? { captchaToken } : {}),
+          },
         });
         if (error) {
+          recordAuthFailure();
           const mapped = mapAuthError(error.message);
           setErrorMsg(mapped.message);
           if (mapped.needsConfirmation) setShowResend(true);
         } else {
+          setFailedAttempts(0);
           showToast('Signed in to your UseFirst account.');
           router.push(nextPath);
         }
       }
     } catch {
+      recordAuthFailure();
       setErrorMsg('Network error during authentication. Please try again.');
     } finally {
       setLoading(false);
@@ -419,18 +454,22 @@ function AuthPageInner() {
                   </button>
                 )}
 
+                <TurnstileWidget onToken={setCaptchaToken} />
+
                 <button
                   type="submit"
-                  disabled={loading || googleLoading}
+                  disabled={loading || googleLoading || cooldownSeconds > 0}
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary-forest)] px-4 py-3 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)] disabled:opacity-60"
                 >
                   {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                   <span>
-                    {mode === 'signup'
-                      ? 'Create account'
-                      : mode === 'forgot'
-                        ? 'Send reset link'
-                        : 'Sign in'}
+                    {cooldownSeconds > 0
+                      ? `Please wait ${cooldownSeconds}s`
+                      : mode === 'signup'
+                        ? 'Create account'
+                        : mode === 'forgot'
+                          ? 'Send reset link'
+                          : 'Sign in'}
                   </span>
                 </button>
               </form>
