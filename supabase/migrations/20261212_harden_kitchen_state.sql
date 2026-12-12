@@ -107,3 +107,31 @@ begin
   return result_row;
 end;
 $$;
+
+-- Self-contained Row-Level Security & idempotent own-row policies
+alter table public.user_kitchen_state enable row level security;
+
+drop policy if exists "Users can view their own kitchen state" on public.user_kitchen_state;
+create policy "Users can view their own kitchen state"
+  on public.user_kitchen_state
+  for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert their own kitchen state" on public.user_kitchen_state;
+create policy "Users can insert their own kitchen state"
+  on public.user_kitchen_state
+  for insert
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update their own kitchen state" on public.user_kitchen_state;
+create policy "Users can update their own kitchen state"
+  on public.user_kitchen_state
+  for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can delete their own kitchen state" on public.user_kitchen_state;
+create policy "Users can delete their own kitchen state"
+  on public.user_kitchen_state
+  for delete
+  using (auth.uid() = user_id);

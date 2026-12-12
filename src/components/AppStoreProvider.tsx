@@ -172,7 +172,7 @@ interface AppStoreContextValue {
   importBackupJson: (raw: string) => { ok: boolean; error?: string };
   syncNow: () => Promise<void>;
   signOut: () => Promise<void>;
-  deleteAccount: () => Promise<{ ok: boolean; error?: string }>;
+  deleteAccount: (confirmEmail: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const AppStoreContext = createContext<AppStoreContextValue | null>(null);
@@ -1452,10 +1452,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     showToast('Signed out. Switched to local-only mode.');
   }, [showToast]);
 
-  const deleteAccount = useCallback(async (): Promise<{
-    ok: boolean;
-    error?: string;
-  }> => {
+  const deleteAccount = useCallback(
+    async (
+      confirmEmail: string
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+    }> => {
     const client = getSupabaseBrowserClient();
     if (!client) {
       return { ok: false, error: 'Cloud authentication is not configured.' };
@@ -1476,7 +1479,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch('/api/account/delete', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ confirmEmail: confirmEmail.trim() }),
       });
       let json: { ok?: boolean; error?: string } | null = null;
       try {

@@ -57,6 +57,8 @@ export default function SettingsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [confirmAction, setConfirmAction] = useState<DestructiveAction>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [deleteConfirmEmail, setDeleteConfirmEmail] = useState('');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const handleDownloadBackup = () => {
     const json = exportBackupJson();
@@ -94,14 +96,18 @@ export default function SettingsPage() {
       await clearAllLocal();
       await signOut();
     }
-    if (action === 'delete_account') {
-      const res = await deleteAccount();
-      if (!res.ok) {
-        showToast(res.error ?? 'Account deletion failed.');
-      } else {
-        setConfirmAction('all_local');
-      }
+  };
+
+  const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await deleteAccount(deleteConfirmEmail);
+    if (!res.ok) {
+      showToast(res.error ?? 'Account deletion failed.');
+      return;
     }
+    setDeleteDialogOpen(false);
+    setDeleteConfirmEmail('');
+    setConfirmAction('all_local');
   };
 
   const confirmCopy: Record<
@@ -382,7 +388,10 @@ export default function SettingsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setConfirmAction('delete_account')}
+                  onClick={() => {
+                    setDeleteConfirmEmail('');
+                    setDeleteDialogOpen(true);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#b91c1c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#991b1b]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -416,6 +425,59 @@ export default function SettingsPage() {
           onConfirm={() => void executeDestructive()}
           onCancel={() => setConfirmAction(null)}
         />
+      )}
+
+      {deleteDialogOpen && user && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-title"
+        >
+          <form
+            onSubmit={(e) => void handleConfirmDeleteAccount(e)}
+            className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-xl"
+          >
+            <h2
+              id="delete-account-title"
+              className="text-base font-semibold text-[var(--badge-danger-text)]"
+            >
+              Delete your cloud account?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
+              This permanently deletes your cloud-synced kitchen data and authentication account. Type{' '}
+              <strong className="text-[var(--text-charcoal)]">{user.email}</strong> to confirm.
+            </p>
+            <input
+              type="email"
+              required
+              value={deleteConfirmEmail}
+              onChange={(e) => setDeleteConfirmEmail(e.target.value)}
+              placeholder={user.email ?? 'Enter your email'}
+              aria-label="Type your email to confirm account deletion"
+              className="mt-4 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-sm text-[var(--text-charcoal)]"
+            />
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteDialogOpen(false)}
+                className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  deleteConfirmEmail.trim().toLowerCase() !==
+                  (user.email ?? '').trim().toLowerCase()
+                }
+                className="rounded-xl bg-[#b91c1c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#991b1b] disabled:opacity-50"
+              >
+                Delete Account
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

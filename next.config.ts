@@ -1,28 +1,5 @@
 import type { NextConfig } from 'next';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-let supabaseOrigin = '';
-if (supabaseUrl) {
-  try {
-    supabaseOrigin = new URL(supabaseUrl).origin;
-  } catch {
-    supabaseOrigin = '';
-  }
-}
-
-const cspDirectives = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://i.ytimg.com https://img.youtube.com",
-  "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigin ? `${supabaseOrigin} ` : ''}https://*.supabase.co wss://*.supabase.co`,
-  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join('; ');
-
 const nextConfig: NextConfig = {
   // Keep devIndicators disabled for cleaner local demo recordings
   devIndicators: false,
@@ -55,10 +32,6 @@ const nextConfig: NextConfig = {
       {
         source: '/(.*)',
         headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: cspDirectives,
-          },
           {
             key: 'X-Frame-Options',
             value: 'DENY',

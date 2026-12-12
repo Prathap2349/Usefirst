@@ -1,7 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { checkRateLimit, getClientIp } from '@/lib/security/rateLimit';
 import { getUserFromRequest } from '@/lib/supabase/server';
+
+const DeleteAccountSchema = z.object({
+  confirmEmail: z.string().trim().email().max(254),
+});
 
 export async function POST(request: NextRequest) {
   const clientIp = getClientIp(request);
@@ -31,6 +36,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { ok: false, error: 'Authentication required.' },
       { status: 401 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: 'Please enter your account email to confirm deletion.' },
+      { status: 400 }
+    );
+  }
+
+  const parsed = DeleteAccountSchema.safeParse(body);
+  if (
+    !parsed.success ||
+    !user.email ||
+    parsed.data.confirmEmail.toLowerCase() !== user.email.trim().toLowerCase()
+  ) {
+    return NextResponse.json(
+      { ok: false, error: 'Confirmation email does not match your signed-in account.' },
+      { status: 400 }
     );
   }
 
