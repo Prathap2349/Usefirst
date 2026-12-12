@@ -3,8 +3,12 @@
 import { useMemo, useState } from 'react';
 import {
   Check,
+  Copy,
   Edit3,
+  ExternalLink,
+  MessageCircle,
   Plus,
+  ShoppingBag,
   ShoppingCart,
   Trash2,
   Utensils,
@@ -12,7 +16,17 @@ import {
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { resolveIngredientAlias } from '@/lib/ingredients/dictionary';
+import {
+  buildWhatsAppShareUrl,
+  formatShoppingListText,
+  getEnglishStoreQuery,
+  getGroceryStoreById,
+  GROCERY_STORES,
+  GroceryStoreId,
+} from '@/lib/shopping/stores';
 import { ShoppingListItem, Unit } from '@/lib/types';
+
+const STORE_PREF_KEY = 'usefirst_preferred_grocery_store';
 
 export default function ShoppingListPage() {
   const {
@@ -38,6 +52,51 @@ export default function ShoppingListPage() {
   const [pantryPromptItem, setPantryPromptItem] =
     useState<ShoppingListItem | null>(null);
   const [pantryQtyStr, setPantryQtyStr] = useState('1');
+
+  const [storeId, setStoreId] = useState<GroceryStoreId>(() => {
+    if (typeof window === 'undefined') return 'blinkit';
+    try {
+      const saved = window.localStorage.getItem(STORE_PREF_KEY);
+      return getGroceryStoreById(saved).id;
+    } catch {
+      return 'blinkit';
+    }
+  });
+
+  const selectedStore = useMemo(() => getGroceryStoreById(storeId), [storeId]);
+
+  const handleStoreChange = (nextId: GroceryStoreId) => {
+    setStoreId(nextId);
+    try {
+      window.localStorage.setItem(STORE_PREF_KEY, nextId);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  };
+
+  const uncheckedItems = useMemo(
+    () => shoppingList.filter((item) => !item.purchased),
+    [shoppingList]
+  );
+  const nextUncheckedItem = uncheckedItems[0] ?? null;
+  const nextUncheckedQuery = nextUncheckedItem
+    ? getEnglishStoreQuery(nextUncheckedItem)
+    : '';
+  const whatsappUrl = useMemo(
+    () => buildWhatsAppShareUrl(shoppingList),
+    [shoppingList]
+  );
+
+  const handleCopyList = async () => {
+    const text = formatShoppingListText(shoppingList);
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Shopping list copied.');
+    } catch {
+      showToast('Could not copy shopping list.');
+    }
+  };
 
   const grouped = useMemo(() => {
     const map = new Map<string, ShoppingListItem[]>();
@@ -130,13 +189,102 @@ export default function ShoppingListPage() {
             <button
               type="button"
               onClick={clearCompletedShopping}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Clear completed ({completedCount})</span>
             </button>
           )}
         </div>
+
+        {/* Order online toolbar */}
+        <section
+          aria-label="Order online"
+          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-xs sm:p-5"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-charcoal)]">
+                <ShoppingBag className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
+                <label htmlFor="grocery-store-select">Order online:</label>
+              </div>
+              <select
+                id="grocery-store-select"
+                value={selectedStore.id}
+                onChange={(e) => handleStoreChange(e.target.value as GroceryStoreId)}
+                aria-label="Select preferred grocery store"
+                className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)]"
+              >
+                {GROCERY_STORES.map((store) => (
+                  <option key={store.id} value={store.id}>
+                    {store.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {nextUncheckedItem ? (
+                <a
+                  href={selectedStore.buildSearchUrl(nextUncheckedQuery)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Buy next item (${nextUncheckedQuery}) on ${selectedStore.label}`}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[var(--primary-forest-dark)]"
+                >
+                  <span>Buy next: {nextUncheckedQuery}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  aria-label="Buy next item (no unchecked items)"
+                  className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-xl bg-[var(--primary-forest)]/45 px-3.5 py-2 text-xs font-semibold text-white"
+                >
+                  <span>Buy next</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={shoppingList.length === 0}
+                onClick={() => void handleCopyList()}
+                aria-label="Copy shopping list"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Copy list</span>
+              </button>
+
+              {shoppingList.length > 0 ? (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Share shopping list on WhatsApp"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                >
+                  <MessageCircle className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
+                  <span>Share on WhatsApp</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  aria-label="Share shopping list on WhatsApp"
+                  className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] opacity-50"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Share on WhatsApp</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="mt-2.5 text-xs text-[var(--text-muted)]">
+            Opens the store&apos;s search. Prices and delivery are set by the store.
+          </p>
+        </section>
 
         {/* Add Custom Item */}
         <form
@@ -183,9 +331,10 @@ export default function ShoppingListPage() {
           </select>
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[var(--primary-forest)] px-4 py-2.5 text-xs font-semibold text-white sm:col-span-1"
+            aria-label="Add item to shopping list"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[var(--primary-forest)] px-4 py-2.5 text-xs font-semibold text-white sm:col-span-1"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             <span className="sm:hidden">Add</span>
           </button>
         </form>
@@ -269,14 +418,30 @@ export default function ShoppingListPage() {
                           </label>
                         )}
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!item.purchased && !isEditing && (() => {
+                            const englishQuery = getEnglishStoreQuery(item);
+                            return (
+                              <a
+                                href={selectedStore.buildSearchUrl(englishQuery)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Buy ${englishQuery} on ${selectedStore.label}`}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-95"
+                              >
+                                <span>Buy</span>
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                              </a>
+                            );
+                          })()}
                           {item.purchased && !isEditing && (
                             <button
                               type="button"
                               onClick={() => openAddToPantry(item)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[var(--badge-passed-bg)] px-2.5 py-1 text-xs font-medium text-[var(--badge-passed-text)]"
+                              aria-label={`Add ${item.name} to my pantry`}
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[var(--badge-passed-bg)] px-3 py-2 text-xs font-medium text-[var(--badge-passed-text)]"
                             >
-                              <Utensils className="h-3 w-3" />
+                              <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Add to my pantry</span>
                             </button>
                           )}
@@ -288,19 +453,19 @@ export default function ShoppingListPage() {
                                 setEditName(item.name);
                                 setEditQty(String(item.quantity));
                               }}
-                              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-2 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
                               aria-label={`Edit ${item.name}`}
                             >
-                              <Edit3 className="h-3.5 w-3.5" />
+                              <Edit3 className="h-4 w-4" aria-hidden="true" />
                             </button>
                           )}
                           <button
                             type="button"
                             onClick={() => removeShoppingItem(item.id)}
-                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-2 text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
                             aria-label={`Remove ${item.name}`}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                       </li>
