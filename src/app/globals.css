@@ -55,7 +55,7 @@ body {
 }
 
 .font-editorial {
-  font-family: var(--font-editorial), Georgia, 'Times New Roman', serif;
+  font-family: var(--font-editorial), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 button:focus-visible,
@@ -76,13 +76,54 @@ textarea:focus-visible {
   }
 }
 
-.animate-float-slow {
-  animation: floatSlow 6s ease-in-out infinite;
+@keyframes heroDishFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes heroMetallicSweep {
+  0%, 72% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+.hero-dish-float {
+  animation: heroDishFloat 10s ease-in-out infinite;
+}
+
+.hero-metallic-sweep {
+  background-image: linear-gradient(
+    110deg,
+    currentColor 38%,
+    #2e6f51 48%,
+    #c97a1e 50%,
+    currentColor 62%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: heroMetallicSweep 10s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-float-slow {
+  .animate-float-slow,
+  .hero-dish-float,
+  .hero-metallic-sweep {
     animation: none;
+  }
+  .hero-metallic-sweep {
+    background-image: none;
+    color: inherit;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
   }
   * {
     transition-duration: 0.01ms !important;

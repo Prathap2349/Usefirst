@@ -1,490 +1,141 @@
-'use client';
-
-import Image from 'next/image';
 import Link from 'next/link';
-import {
-  ArrowRight,
-  Bookmark,
-  CheckCircle2,
-  ChefHat,
-  Clock,
-  Cloud,
-  Database,
-  Flame,
-  HardDrive,
-  Layers,
-  Lock,
-  ShieldCheck,
-  Sparkles,
-  UtensilsCrossed,
-} from 'lucide-react';
-import { AppNavbar } from '@/components/AppNavbar';
-
-const FEATURES = [
-  {
-    title: 'Smart pantry management',
-    desc: 'Search in English or Tamil aliases, track quantities, and merge duplicate entries automatically.',
-    icon: UtensilsCrossed,
-  },
-  {
-    title: 'AI recipe generation',
-    desc: 'AI suggests tailored 2-serving Indian recipes based on your pantry and free-text cravings.',
-    icon: Sparkles,
-  },
-  {
-    title: 'Ingredient quantity checking',
-    desc: 'Every candidate is checked against your actual pantry amounts with strict unit matching.',
-    icon: CheckCircle2,
-  },
-  {
-    title: 'Today / Soon / Normal priorities',
-    desc: 'Mark urgent ingredients as Today; our engine rejects any recipe that leaves them unused.',
-    icon: Clock,
-  },
-  {
-    title: 'Allergy & dietary checks',
-    desc: 'Vegetarian, Egg, Non-veg, and 8 allergen groups checked in both ingredients and step text.',
-    icon: ShieldCheck,
-  },
-  {
-    title: 'Missing ingredient detection',
-    desc: 'Allows up to 2 missing items with a clear checklist so you know exactly what is short.',
-    icon: Layers,
-  },
-  {
-    title: 'Ingredient Rescue Score',
-    desc: 'Coverage-based ranking (0–100) computed deterministically only after all hard checks pass.',
-    icon: Flame,
-  },
-  {
-    title: 'Saved recipes & Cooking Mode',
-    desc: 'Bookmark favourites and cook distraction-free with large step-by-step instructions and a timer.',
-    icon: Bookmark,
-  },
-  {
-    title: 'Privacy-first local storage',
-    desc: 'Use UseFirst as a guest with IndexedDB and localStorage—no account required.',
-    icon: HardDrive,
-  },
-  {
-    title: 'Optional cloud sync',
-    desc: 'Sign in only if you want cross-device synchronization with safe guest-to-account migration.',
-    icon: Cloud,
-  },
-];
-
-const SHOWCASE_RECIPES = [
-  {
-    name: 'Simple Tomato Rice (Thakkali Sadam)',
-    time: '20 min (AI-est.)',
-    score: '100/100',
-    image: '/images/recipe-tomato-rice.webp',
-    tag: 'Uses Today + Normal items',
-  },
-  {
-    name: 'Aloo Palak Stir-Fry',
-    time: '20 min (AI-est.)',
-    score: '100/100',
-    image: '/images/recipe-aloo-palak.webp',
-    tag: 'Prioritizes leafy greens',
-  },
-  {
-    name: 'Homestyle Dal Tadka',
-    time: '25 min (AI-est.)',
-    score: '90/100',
-    image: '/images/recipe-dal-tadka.webp',
-    tag: '1 burner • 2 servings',
-  },
-];
-
-const FAQS = [
-  {
-    q: 'Do I need to create an account to use UseFirst?',
-    a: 'No. You can enter UseFirst immediately as a guest. Your pantry, preferences, history, and saved recipes are stored locally on your browser and device.',
-  },
-  {
-    q: 'Why does UseFirst reject some AI-generated recipes?',
-    a: 'AI models can suggest ingredients you do not have, exceed your cooking time or burner count, or miss an urgent ingredient marked Today. Our deterministic backend engine checks every candidate so only compliant recipes pass.',
-  },
-  {
-    q: 'Does UseFirst guarantee allergy safety?',
-    a: 'No. UseFirst checks declared recipe ingredients and step text against your exclusions, but it cannot guarantee protection from undeclared allergens or cross-contamination.',
-  },
-  {
-    q: 'What data leaves my device?',
-    a: 'When you generate recipes, your entered ingredients, preferences, and optional cooking prompt are sent to the configured AI service (Google Gemini, or Groq when the backup is used). Your personal pantry stays local unless you opt into cloud sync.',
-  },
-];
+import { HeroDishCutout } from '@/components/HeroDishCutout';
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[var(--bg-ivory)] text-[var(--text-charcoal)]">
-      <AppNavbar />
+    <div className="min-h-screen bg-[#FAFAFA] text-[#111512] dark:bg-[#0B0E0C] dark:text-[#F2F5F2]">
+      {/* Minimal Top Bar */}
+      <header className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
+        <Link
+          href="/"
+          className="font-editorial text-lg font-bold tracking-tight text-[#111512] dark:text-[#F2F5F2]"
+        >
+          UseFirst
+        </Link>
+        <div className="flex items-center gap-5 text-xs font-medium text-[#4A524C] dark:text-[#A5B1A8]">
+          <Link
+            href="/dashboard"
+            className="transition hover:text-[#111512] dark:hover:text-white"
+          >
+            Dashboard
+          </Link>
+          <Link
+            href="/app"
+            className="rounded-full bg-[#1B4332] px-4 py-2 font-semibold text-white transition hover:bg-[#143325] dark:bg-[#2E6F51] dark:hover:bg-[#255A41]"
+          >
+            Open kitchen
+          </Link>
+        </div>
+      </header>
 
       <main id="main">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-[var(--border-subtle)]">
-          <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-20">
-            <div className="lg:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--primary-forest)] shadow-xs">
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                <span>AI suggests. Our engine checks.</span>
-              </div>
+        {/* 6-Step Editorial Hero */}
+        <section
+          aria-label="UseFirst introduction"
+          className="relative mx-auto flex min-h-[calc(100svh-84px)] max-w-7xl flex-col justify-between px-4 pt-4 pb-8 sm:px-6 lg:px-8"
+        >
+          {/* Top corner callouts */}
+          <div className="flex items-start justify-between gap-4 text-xs font-medium text-[#4A524C] dark:text-[#A5B1A8]">
+            <span>2 servings per recipe</span>
+            <span lang="ta">English + தமிழ்</span>
+          </div>
 
-              <h1 className="font-editorial mt-5 text-4xl leading-[1.1] tracking-tight text-[var(--text-charcoal)] sm:text-5xl lg:text-6xl">
-                Your kitchen has more possibilities than you think.
-              </h1>
+          {/* Edge-to-edge headline behind centered floating dish */}
+          <div className="relative my-auto flex flex-col items-center justify-center py-10">
+            <h1 className="font-editorial hero-metallic-sweep relative z-10 w-full select-none text-center text-[clamp(4.25rem,18vw,13.5rem)] leading-[0.88] font-extrabold tracking-[-0.04em] text-[#111512] dark:text-[#F2F5F2]">
+              UseFirst
+            </h1>
+            <div className="-mt-16 sm:-mt-24 md:-mt-28">
+              <HeroDishCutout />
+            </div>
+          </div>
 
-              <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--text-muted)] sm:text-lg">
-                Tell us what ingredients you have. Discover new recipes, use what needs attention first, and make everyday cooking easier.
-              </p>
-
-              <div className="mt-8 flex flex-wrap items-center gap-3.5">
+          {/* Bottom corner callouts + single frosted-glass dock */}
+          <div className="space-y-6">
+            <div className="flex flex-col items-center justify-center">
+              <div className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white/75 p-1.5 shadow-lg backdrop-blur-md dark:border-white/15 dark:bg-black/60">
                 <Link
                   href="/app"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary-forest)] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--primary-forest-dark)]"
+                  className="inline-flex min-h-[44px] items-center rounded-full bg-[#1B4332] px-6 py-2.5 text-xs font-semibold text-white transition hover:bg-[#143325] dark:bg-[#2E6F51] dark:hover:bg-[#255A41]"
                 >
-                  <span>Enter UseFirst</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Start cooking
                 </Link>
                 <a
                   href="#how-it-works"
-                  className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-3.5 text-sm font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
+                  className="inline-flex min-h-[44px] items-center rounded-full px-5 py-2.5 text-xs font-semibold text-[#111512] transition hover:bg-black/5 dark:text-[#F2F5F2] dark:hover:bg-white/10"
                 >
-                  <span>See How It Works</span>
+                  How it works
                 </a>
-                <Link
-                  href="/dashboard"
-                  className="text-xs font-medium text-[var(--primary-forest)] underline-offset-4 hover:underline"
-                >
-                  Open Dashboard
-                </Link>
-              </div>
-
-              <div className="mt-8 flex flex-wrap gap-6 border-t border-[var(--border-subtle)] pt-6 text-xs text-[var(--text-muted)]">
-                <div>
-                  <strong className="block text-sm text-[var(--text-charcoal)]">
-                    No account required
-                  </strong>
-                  <span>Guest mode works locally</span>
-                </div>
-                <div>
-                  <strong className="block text-sm text-[var(--text-charcoal)]">
-                    English &amp; Tamil aliases
-                  </strong>
-                  <span>Canonical ingredient matching</span>
-                </div>
-                <div>
-                  <strong className="block text-sm text-[var(--text-charcoal)]">
-                    Deterministic checks
-                  </strong>
-                  <span>Backend-verified constraints</span>
-                </div>
               </div>
             </div>
 
-            <div className="relative lg:col-span-6">
-              <div className="relative h-[360px] overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface)] shadow-lg sm:h-[460px]">
-                <Image
-                  src="/images/hero-indian-kitchen.webp"
-                  alt="Fresh Indian kitchen ingredients including tomatoes, onions, spinach, basmati rice, and spices"
-                  fill
-                  priority
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover"
-                />
-              </div>
-
-              {/* Subtle floating kitchen card */}
-              <div className="animate-float-slow absolute -bottom-4 left-4 hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)]/95 p-4 shadow-lg backdrop-blur sm:block">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]">
-                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[var(--text-charcoal)]">
-                      Deterministic Check Passed
-                    </p>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      Spinach (Today) used • 0 missing items
-                    </p>
-                  </div>
-                </div>
-              </div>
+            <div className="flex items-end justify-between gap-4 text-xs font-medium text-[#4A524C] dark:text-[#A5B1A8]">
+              <span>Works without sign-up</span>
+              <span>Gemini with Groq backup</span>
             </div>
           </div>
         </section>
 
-        {/* How UseFirst Works */}
+        {/* Below the Hero: Validator-First Explanation & Two Lanes */}
         <section
           id="how-it-works"
-          className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"
+          className="border-t border-black/10 py-16 sm:py-24 dark:border-white/10"
         >
-          <div className="max-w-2xl">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-turmeric)]">
-              Simple workflow
-            </span>
-            <h2 className="font-editorial mt-2 text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-              How UseFirst works
-            </h2>
-          </div>
-
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
-            {[
-              {
-                num: '01',
-                title: 'Add your ingredients',
-                desc: 'Enter what is in your kitchen with quantities, optional expiry dates, and Today / Soon / Normal priorities.',
-                icon: UtensilsCrossed,
-              },
-              {
-                num: '02',
-                title: 'Tell us your preferences',
-                desc: 'Choose dietary rules, allergies, excluded items, maximum cooking time, and available burners.',
-                icon: ChefHat,
-              },
-              {
-                num: '03',
-                title: 'Discover verified recipes',
-                desc: 'AI suggests recipes, and our backend checks whether they satisfy every one of your constraints.',
-                icon: ShieldCheck,
-              },
-            ].map((step) => {
-              const Icon = step.icon;
-              return (
-                <div
-                  key={step.num}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-xs"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-editorial text-3xl text-[var(--accent-turmeric)]">
-                      {step.num}
-                    </span>
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]">
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                  </div>
-                  <h3 className="mt-4 text-lg font-semibold text-[var(--text-charcoal)]">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]">
-                    {step.desc}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* How Validation Works Architecture */}
-        <section className="border-y border-[var(--border-subtle)] bg-[var(--bg-warm)]/60 py-16">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--primary-forest)]">
-                Core architecture
-              </span>
-              <h2 className="font-editorial mt-2 text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-                AI generates. Our engine verifies.
+          <div className="mx-auto max-w-5xl space-y-12 px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#C97A1E]">
+                How UseFirst works
+              </p>
+              <h2 className="font-editorial text-3xl font-bold tracking-tight sm:text-4xl">
+                AI suggests. Our engine checks.
               </h2>
-              <p className="mt-2 text-sm text-[var(--text-muted)]">
-                Never rely on an AI model to approve its own output. Every candidate—whether from AI or curated fallbacks—passes through the same deterministic backend engine.
+              <p className="text-sm leading-relaxed text-[#4A524C] dark:text-[#A5B1A8]">
+                Tell UseFirst what is in your kitchen, along with your dietary rules, allergies, cooking time limit, and available burners. Gemini (with Groq as an automatic backup) generates recipe candidates, and our deterministic backend engine verifies every pantry-based recipe before it reaches your screen.
               </p>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-5">
-              {[
-                'User Pantry & Rules',
-                'AI Recipe Generation',
-                'Ingredient Normalisation',
-                'Deterministic Validation Engine',
-                'Accepted or Rejected Results',
-              ].map((stage, i) => (
-                <div
-                  key={stage}
-                  className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 text-center shadow-xs"
-                >
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-turmeric)]">
-                    Stage {i + 1}
-                  </span>
-                  <p className="mt-2 text-sm font-semibold text-[var(--text-charcoal)]">
-                    {stage}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Features Grid */}
-        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="max-w-2xl">
-            <h2 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-              Built for real Indian kitchens
-            </h2>
-            <p className="mt-2 text-sm text-[var(--text-muted)]">
-              Practical controls designed to help you reduce unnecessary food waste, cook faster, and stay in control of your data.
-            </p>
-          </div>
-
-          <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((f) => {
-              const Icon = f.icon;
-              return (
-                <div
-                  key={f.title}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-xs"
-                >
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]">
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                  <h3 className="mt-3 text-base font-semibold text-[var(--text-charcoal)]">
-                    {f.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                    {f.desc}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Example Recipe Showcase */}
-        <section className="border-y border-[var(--border-subtle)] bg-[var(--bg-warm)]/50 py-16">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <h2 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-                  Example validated dishes
-                </h2>
-                <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  Scored by pantry coverage and Soon-priority usage.
+            <div className="grid grid-cols-1 gap-10 border-t border-black/10 pt-10 md:grid-cols-2 dark:border-white/10">
+              <div className="space-y-2">
+                <h3 className="text-base font-semibold text-[#111512] dark:text-[#F2F5F2]">
+                  Your dish
+                </h3>
+                <p className="text-sm leading-relaxed text-[#4A524C] dark:text-[#A5B1A8]">
+                  When you ask for a specific dish by name, UseFirst prepares the authentic 2-serving recipe and compares every ingredient against your pantry so you can see what you have, what is short, and what to pick up.
                 </p>
               </div>
+
+              <div className="space-y-2">
+                <h3 className="text-base font-semibold text-[#111512] dark:text-[#F2F5F2]">
+                  Cook with what you have
+                </h3>
+                <p className="text-sm leading-relaxed text-[#4A524C] dark:text-[#A5B1A8]">
+                  Every pantry suggestion is checked against canonical English and Tamil ingredient names, exact units, dietary exclusions, allergens in ingredients and steps, and your Today priorities.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-black/10 pt-8 dark:border-white/10">
+              <p className="text-sm text-[#4A524C] dark:text-[#A5B1A8]">
+                Your pantry, saved recipes, meal plan, and shopping list stay on your device unless you choose optional cloud sync.
+              </p>
               <Link
                 href="/app"
-                className="text-xs font-semibold text-[var(--primary-forest)] hover:underline"
+                className="inline-flex min-h-[44px] items-center rounded-full bg-[#1B4332] px-6 py-2.5 text-xs font-semibold text-white transition hover:bg-[#143325] dark:bg-[#2E6F51] dark:hover:bg-[#255A41]"
               >
-                Try with your own ingredients &rarr;
+                Open your pantry
               </Link>
             </div>
-
-            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-              {SHOWCASE_RECIPES.map((r) => (
-                <div
-                  key={r.name}
-                  className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] shadow-xs"
-                >
-                  <div className="relative h-48 w-full overflow-hidden">
-                    <Image
-                      src={r.image}
-                      alt={r.name}
-                      fill
-                      sizes="(max-width: 768px) 100vw, 33vw"
-                      className="object-cover"
-                    />
-                  </div>
-                  <div className="p-5">
-                    <span className="rounded-full bg-[var(--badge-passed-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--badge-passed-text)]">
-                      {r.tag}
-                    </span>
-                    <h3 className="mt-2.5 text-base font-semibold text-[var(--text-charcoal)]">
-                      {r.name}
-                    </h3>
-                    <div className="mt-2 flex items-center justify-between text-xs text-[var(--text-muted)]">
-                      <span>{r.time}</span>
-                      <span className="font-semibold text-[var(--primary-forest)]">
-                        Rescue Score: {r.score}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Privacy Explanation & FAQ */}
-        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-            <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-xs lg:col-span-5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]">
-                <Lock className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <h2 className="font-editorial mt-4 text-2xl text-[var(--text-charcoal)]">
-                Privacy-first by design
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]">
-                Start in Local-only Guest Mode with IndexedDB and localStorage—your pantry stays on your device. Sign in only if you want optional cloud sync across devices.
-              </p>
-              <div className="mt-4 space-y-2 text-xs text-[var(--text-muted)]">
-                <p className="flex items-center gap-2">
-                  <Database className="h-3.5 w-3.5 text-[var(--primary-forest)]" />
-                  <span>Full JSON export, import, and one-click clear controls.</span>
-                </p>
-                <p className="flex items-center gap-2">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-turmeric)]" />
-                  <span>Only recipe prompts &amp; ingredients are sent to the external AI service on generation.</span>
-                </p>
-              </div>
-              <Link
-                href="/settings"
-                className="mt-5 inline-block text-xs font-semibold text-[var(--primary-forest)] hover:underline"
-              >
-                Review privacy &amp; storage settings &rarr;
-              </Link>
-            </div>
-
-            <div className="space-y-4 lg:col-span-7">
-              <h2 className="font-editorial text-2xl text-[var(--text-charcoal)]">
-                Frequently asked questions
-              </h2>
-              <div className="space-y-3">
-                {FAQS.map((item) => (
-                  <div
-                    key={item.q}
-                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4"
-                  >
-                    <h3 className="text-sm font-semibold text-[var(--text-charcoal)]">
-                      {item.q}
-                    </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                      {item.a}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Final CTA */}
-        <section className="border-t border-[var(--border-subtle)] bg-[var(--primary-forest)] py-14 text-white">
-          <div className="mx-auto flex max-w-5xl flex-col items-center px-4 text-center sm:px-6">
-            <h2 className="font-editorial text-3xl sm:text-4xl">
-              Ready to cook with what you have?
-            </h2>
-            <p className="mt-2 max-w-xl text-sm text-white/80">
-              Enter your pantry in seconds—no account required.
-            </p>
-            <Link
-              href="/app"
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[var(--accent-turmeric)] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
-            >
-              <span>Enter UseFirst</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-ivory)] py-8 text-xs text-[var(--text-muted)]">
-        <div className="mx-auto max-w-7xl space-y-2 px-4 sm:px-6 lg:px-8">
+      <footer className="border-t border-black/10 py-8 text-xs text-[#4A524C] dark:border-white/10 dark:text-[#A5B1A8]">
+        <div className="mx-auto max-w-7xl space-y-3 px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-semibold text-[var(--text-charcoal)]">
+            <span className="font-semibold text-[#111512] dark:text-[#F2F5F2]">
               UseFirst — AI suggests. Our engine checks.
-            </p>
-            <div className="flex items-center gap-4">
+            </span>
+            <div className="flex items-center gap-5">
               <Link href="/privacy" className="hover:underline">
                 Privacy Policy
               </Link>
@@ -493,8 +144,8 @@ export default function LandingPage() {
               </Link>
             </div>
           </div>
-          <p>
-            UseFirst checks declared recipe ingredients against your pantry and preferences. It cannot guarantee protection from undeclared allergens or cross-contamination. Cooking times and equipment requirements are AI estimates. UseFirst does not assess ingredient freshness or guarantee food safety. &lsquo;Today&rsquo; is your priority label, not a safety judgement.
+          <p className="leading-relaxed">
+            UseFirst checks declared recipe ingredients against your pantry and preferences, but cannot guarantee protection from undeclared allergens or cross-contamination. Cooking times and equipment requirements are AI estimates. Priority labels and optional expiry dates are organizational tools, not food-safety judgements.
           </p>
         </div>
       </footer>

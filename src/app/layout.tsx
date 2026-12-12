@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { DM_Serif_Display, Inter } from 'next/font/google';
+import { Bricolage_Grotesque, Inter } from 'next/font/google';
 import { headers } from 'next/headers';
 import { AppStoreProvider } from '@/components/AppStoreProvider';
 import './globals.css';
@@ -10,8 +10,8 @@ const inter = Inter({
   variable: '--font-inter',
 });
 
-const dmSerifDisplay = DM_Serif_Display({
-  weight: '400',
+const bricolage = Bricolage_Grotesque({
+  weight: ['600', '700', '800'],
   subsets: ['latin'],
   display: 'swap',
   variable: '--font-editorial',
@@ -71,7 +71,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${dmSerifDisplay.variable}`}
+      className={`${inter.variable} ${bricolage.variable}`}
       suppressHydrationWarning
     >
       <head>
