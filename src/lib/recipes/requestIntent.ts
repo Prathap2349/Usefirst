@@ -10,7 +10,7 @@ import {
   Unit,
 } from '@/lib/types';
 
-export const GENERIC_QUICK_PROMPTS: string[] = [
+const GENERIC_QUICK_PROMPTS: string[] = [
   'surprise me',
   'quick breakfast',
   'lunch ideas',

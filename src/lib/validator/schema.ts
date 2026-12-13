@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-export const UnitSchema = z.enum(['piece', 'g', 'ml']);
-export const PrioritySchema = z.enum(['Today', 'Soon', 'Normal']);
-export const DietPreferenceSchema = z.enum(['vegetarian', 'egg', 'non_vegetarian']);
-export const AllergenTagSchema = z.enum([
+const UnitSchema = z.enum(['piece', 'g', 'ml']);
+const PrioritySchema = z.enum(['Today', 'Soon', 'Normal']);
+const DietPreferenceSchema = z.enum(['vegetarian', 'egg', 'non_vegetarian']);
+const AllergenTagSchema = z.enum([
   'peanut',
   'milk',
   'egg',
@@ -38,6 +38,7 @@ export const CookingPreferencesSchema = z.object({
   cuisine: z
     .enum(['general_indian', 'south_indian', 'tamil_home', 'north_indian'])
     .optional(),
+  masalaBox: z.array(z.string().min(1).max(64)).max(30).optional(),
 });
 
 export const GenerateRequestSchema = z.object({
@@ -45,10 +46,20 @@ export const GenerateRequestSchema = z.object({
   preferences: CookingPreferencesSchema,
   freeTextRequest: z.string().max(400).optional().default(''),
   recentRecipeNames: z.array(z.string().max(120)).max(15).optional().default([]),
+  ratedRecipes: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(140),
+        rating: z.number().int().min(1).max(5),
+      })
+    )
+    .max(50)
+    .optional()
+    .default([]),
   lane: z.enum(['all', 'requested', 'pantry']).optional().default('all'),
 });
 
-export const RecipeIngredientInputSchema = z.object({
+const RecipeIngredientInputSchema = z.object({
   ingredientName: z.string().min(1).max(100),
   quantity: z.number().finite(),
   unit: z.string().min(1).max(20),

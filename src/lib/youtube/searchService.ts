@@ -63,7 +63,7 @@ export function decodeHtmlEntities(text: string): string {
     });
 }
 
-export function extractCoreQueryWords(query: string): string[] {
+function extractCoreQueryWords(query: string): string[] {
   return query
     .toLowerCase()
     .replace(/[.,!?;:"'()[\]{}\-]+/g, ' ')
@@ -72,7 +72,7 @@ export function extractCoreQueryWords(query: string): string[] {
     .filter((w) => w.length > 0 && !GENERIC_SEARCH_WORDS.has(w));
 }
 
-export function scoreYouTubeTitle(
+function scoreYouTubeTitle(
   title: string,
   coreWords: string[]
 ): { score: number; bestMatch: boolean } {
@@ -180,7 +180,7 @@ export function getSearchCacheSize(): number {
   return searchCache.size;
 }
 
-export function getNormalizedSearchKey(
+function getNormalizedSearchKey(
   query: string,
   language: 'en' | 'ta'
 ): string {

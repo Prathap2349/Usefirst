@@ -113,7 +113,7 @@ export function noveltyScore(
   return Math.round((1 - maxSimilarity) * 100);
 }
 
-export function computeFinalRank(params: {
+function computeFinalRank(params: {
   match: number;
   rescueScore: number;
   novelty: number;
@@ -151,20 +151,68 @@ export function isClosestToRequest(
   );
 }
 
+export interface RatedRecipeHint {
+  name: string;
+  rating: number;
+}
+
+function nameSimilarity(a: string, b: string): number {
+  const normA = normalizeRecipeName(a);
+  const normB = normalizeRecipeName(b);
+  if (!normA || !normB) return 0;
+  if (normA === normB) return 1;
+  const tokA = tokenizeName(a);
+  const tokB = tokenizeName(b);
+  if (tokA.size === 0 || tokB.size === 0) return 0;
+  let intersection = 0;
+  for (const t of tokA) {
+    if (tokB.has(t)) intersection += 1;
+  }
+  const union = tokA.size + tokB.size - intersection;
+  return union === 0 ? 0 : intersection / union;
+}
+
 export function rankValidatedEntries(
   entries: ValidatedRecipeEntry[],
   intent: RequestIntent,
-  recentRecipeNames: string[] = []
+  recentRecipeNames: string[] = [],
+  ratedRecipes: RatedRecipeHint[] = []
 ): ValidatedRecipeEntry[] {
-  const withRanks = entries.map((entry) => {
+  const lowRated = ratedRecipes.filter((r) => r.rating <= 2);
+  const highRated = ratedRecipes.filter((r) => r.rating >= 4);
+
+  const filtered =
+    lowRated.length === 0
+      ? entries
+      : entries.filter(
+          (entry) =>
+            !lowRated.some(
+              (r) => nameSimilarity(entry.candidate.name, r.name) >= 0.75
+            )
+        );
+
+  const withRanks = filtered.map((entry) => {
     const match = requestMatchScore(entry.candidate, intent);
     const novelty = noveltyScore(entry.candidate, recentRecipeNames);
-    const final = computeFinalRank({
+    const baseFinal = computeFinalRank({
       match,
       rescueScore: entry.validation.score.total,
       novelty,
       kind: intent.kind,
     });
+
+    let ratingBoost = 0;
+    for (const r of highRated) {
+      const sim = nameSimilarity(entry.candidate.name, r.name);
+      if (sim > 0) {
+        ratingBoost = Math.max(
+          ratingBoost,
+          Number((sim * (r.rating === 5 ? 15 : 10)).toFixed(2))
+        );
+      }
+    }
+
+    const final = Number((baseFinal + ratingBoost).toFixed(2));
     return {
       ...entry,
       rank: { match, novelty, final },

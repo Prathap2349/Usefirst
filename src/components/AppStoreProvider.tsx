@@ -128,6 +128,12 @@ interface AppStoreContextValue {
     deductions: { ingredientId: string; quantity: number }[],
     note?: string
   ) => { ok: boolean; error?: string };
+  canUndoDeduction: boolean;
+  undoLastDeduction: () => void;
+  updateSavedRecipeJournal: (
+    signature: string,
+    patch: { rating?: number; notes?: string }
+  ) => void;
   setPreferences: (next: CookingPreferences) => void;
   recordGenerationRun: (res: GenerateRecipesResponse, pantryCount: number) => void;
   saveRecipe: (entry: ValidatedRecipeEntry) => void;
@@ -200,6 +206,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [mealPlan, setMealPlan] = useState<PlannedMeal[]>([]);
   const [activityLog, setActivityLog] = useState<ActivityRecord[]>([]);
   const [purchasedMissing, setPurchasedMissing] = useState<string[]>([]);
+  const [lastPantrySnapshot, setLastPantrySnapshot] = useState<PantryItem[] | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [migrationDialogOpen, setMigrationDialogOpen] = useState(false);
@@ -468,6 +475,54 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     user,
   ]);
 
+  const latestAuthSyncRef = useRef({
+    hasLocal: false,
+    syncNow,
+  });
+  useEffect(() => {
+    latestAuthSyncRef.current = {
+      hasLocal:
+        pantry.length > 0 ||
+        savedRecipes.length > 0 ||
+        history.length > 0 ||
+        shoppingList.length > 0 ||
+        mealPlan.length > 0,
+      syncNow,
+    };
+  }, [pantry.length, savedRecipes.length, history.length, shoppingList.length, mealPlan.length, syncNow]);
+
+  const latestLocalStateRef = useRef({
+    pantry,
+    preferences,
+    savedRecipes,
+    history,
+    shoppingList,
+    mealPlan,
+    activityLog,
+    themeMode,
+  });
+  useEffect(() => {
+    latestLocalStateRef.current = {
+      pantry,
+      preferences,
+      savedRecipes,
+      history,
+      shoppingList,
+      mealPlan,
+      activityLog,
+      themeMode,
+    };
+  }, [
+    pantry,
+    preferences,
+    savedRecipes,
+    history,
+    shoppingList,
+    mealPlan,
+    activityLog,
+    themeMode,
+  ]);
+
   // Restore cloud session on startup & listen to auth state changes
   useEffect(() => {
     if (!hydrated) return;
@@ -487,16 +542,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           if (cloud) {
             lastCloudVersionRef.current = cloud.version ?? 1;
             const res = resolveSyncState({
-              local: {
-                pantry,
-                preferences,
-                savedRecipes,
-                history,
-                shoppingList,
-                mealPlan,
-                activityLog,
-                themeMode,
-              },
+              local: latestLocalStateRef.current,
               localUpdatedAt: loadLocalUpdatedAt(),
               lastSyncedAt: loadLastSyncedAt(),
               cloud,
@@ -540,19 +586,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         }
         lastHandledUserIdRef.current = nextUser.id;
 
-        const hasLocal =
-          pantry.length > 0 ||
-          savedRecipes.length > 0 ||
-          history.length > 0 ||
-          shoppingList.length > 0 ||
-          mealPlan.length > 0;
+        const { hasLocal, syncNow: latestSyncNow } = latestAuthSyncRef.current;
         if (hasLocal && loadStorageMode() === 'local') {
           setPendingCloudUser(nextUser);
           setMigrationDialogOpen(true);
         } else {
           setStorageModeState('cloud');
           saveStorageMode('cloud');
-          void syncNow();
+          void latestSyncNow();
         }
       }
       if (event === 'SIGNED_OUT') {
@@ -565,8 +606,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => subscription.unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated]);
+  }, [hydrated, router, applyCloudStateLocally]);
 
   // Automatic debounced background sync when authenticated in cloud mode
   useEffect(() => {
@@ -760,8 +800,34 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      setLastPantrySnapshot(pantry);
       setPantry(nextPantry);
       void idbSet(IDB_KEYS.pantry, nextPantry);
+
+      // Update cooking journal metadata on matching saved recipe if present
+      const normCookedForSaved = normalizeRecipeName(recipeName);
+      setSavedRecipes((prev) => {
+        let changed = false;
+        const nowIso = new Date().toISOString();
+        const next = prev.map((r) => {
+          if (normalizeRecipeName(r.candidate.name) === normCookedForSaved) {
+            changed = true;
+            return {
+              ...r,
+              cookedCount: (r.cookedCount ?? 0) + 1,
+              lastCookedAt: nowIso,
+              notes: note && note.trim() ? note.trim() : r.notes,
+              updatedAt: nowIso,
+            };
+          }
+          return r;
+        });
+        if (changed) {
+          void idbSet(IDB_KEYS.savedRecipes, next);
+          return next;
+        }
+        return prev;
+      });
 
       // Auto-complete matching uncompleted planned meal(s)
       const normCooked = normalizeRecipeName(recipeName);
@@ -791,6 +857,16 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     },
     [appendActivity, markLocalMutated, pantry, showToast]
   );
+
+  const undoLastDeduction = useCallback(() => {
+    if (!lastPantrySnapshot) return;
+    setPantry(lastPantrySnapshot);
+    void idbSet(IDB_KEYS.pantry, lastPantrySnapshot);
+    setLastPantrySnapshot(null);
+    markLocalMutated();
+    appendActivity('pantry_updated', 'Undid last cooking pantry deduction');
+    showToast('Restored pantry quantities.');
+  }, [appendActivity, lastPantrySnapshot, markLocalMutated, showToast]);
 
   const setPreferences = useCallback(
     (next: CookingPreferences) => {
@@ -1038,6 +1114,28 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       markLocalMutated();
     },
     [markLocalMutated]
+  );
+
+  const updateSavedRecipeJournal = useCallback(
+    (signature: string, patch: { rating?: number; notes?: string }) => {
+      setSavedRecipes((prev) => {
+        const next = prev.map((r) =>
+          r.signature === signature
+            ? {
+                ...r,
+                ...(patch.rating !== undefined ? { rating: patch.rating } : {}),
+                ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+                updatedAt: new Date().toISOString(),
+              }
+            : r
+        );
+        void idbSet(IDB_KEYS.savedRecipes, next);
+        return next;
+      });
+      markLocalMutated();
+      showToast('Cooking journal updated.');
+    },
+    [markLocalMutated, showToast]
   );
 
   const isRecipeSaved = useCallback(
@@ -1540,6 +1638,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         removePantryItem,
         loadSamplePantry,
         deductCookedIngredients,
+        canUndoDeduction: Boolean(lastPantrySnapshot),
+        undoLastDeduction,
+        updateSavedRecipeJournal,
         setPreferences,
         recordGenerationRun,
         saveRecipe,

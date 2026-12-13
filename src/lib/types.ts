@@ -65,9 +65,11 @@ export interface CookingPreferences {
   availableEquipment?: string[];
   mealCategory?: MealCategory;
   cuisine?: CuisinePreference;
+  defaultServings?: number;
+  masalaBox?: string[];
 }
 
-export interface RecipeIngredientInput {
+interface RecipeIngredientInput {
   ingredientName: string;
   quantity: number;
   unit: string;
@@ -143,7 +145,7 @@ export interface RescueScoreBreakdown {
   missingCount: number;
 }
 
-export interface ValidationPassResult {
+interface ValidationPassResult {
   passed: true;
   reasonCodes: ['VALIDATION_PASSED'];
   score: RescueScoreBreakdown;
@@ -153,7 +155,7 @@ export interface ValidationPassResult {
   normalizedSignature: string;
 }
 
-export interface ValidationFailResult {
+interface ValidationFailResult {
   passed: false;
   reasonCodes: ValidationReasonCode[];
   missingIngredients: MissingIngredientDetail[];
@@ -270,6 +272,10 @@ export interface SavedRecipeRecord {
   candidate: RecipeCandidate;
   validation?: ValidationPassResult;
   video?: RecipeVideoAttachment;
+  rating?: number;
+  notes?: string;
+  cookedCount?: number;
+  lastCookedAt?: string;
 }
 
 export type ActivityType =

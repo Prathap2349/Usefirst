@@ -3,6 +3,7 @@ import {
   resolveIngredientAlias,
   SUPPORTED_UNITS,
 } from '@/lib/ingredients/dictionary';
+import { MASALA_BOX_ALLOWANCE_BY_ID } from '@/lib/storage/defaults';
 import {
   AllergenTag,
   CanonicalIngredient,
@@ -20,7 +21,7 @@ import { normalizePantry } from '@/lib/validator/pantry';
 import { RecipeCandidateSchema } from '@/lib/validator/schema';
 import { calculateRescueScore } from '@/lib/validator/score';
 
-export function computeRecipeSignature(
+function computeRecipeSignature(
   name: string,
   canonicalIds: string[]
 ): string {
@@ -222,10 +223,11 @@ export function validateRecipeCandidate(
     );
   }
 
-  // Rule 4 & 12: Pantry coverage, missing ingredients, shortfalls, staples
+  // Rule 4 & 12: Pantry coverage, missing ingredients, shortfalls, staples & masala box
   const pantryById = new Map<string, PantryItem>(
     pantry.map((item) => [item.ingredientId, item])
   );
+  const masalaBoxSet = new Set<string>(preferences.masalaBox ?? []);
   const usedPantryIds = new Set<string>();
   const missingOrShortIds = new Set<string>();
   const missingIngredients: MissingIngredientDetail[] = [];
@@ -273,6 +275,26 @@ export function validateRecipeCandidate(
         addReason(
           'STAPLE_LIMIT_EXCEEDED',
           `Assumed staple ${canonical.name} requires ${quantity} ${canonical.defaultUnit}, exceeding the ${allowance} ${canonical.defaultUnit} allowance.`
+        );
+      } else {
+        usedIngredients.push({
+          ingredientId: canonical.id,
+          name: canonical.name,
+          required: quantity,
+          available: allowance,
+          unit: canonical.defaultUnit,
+          isStapleAssumed: true,
+        });
+      }
+    } else if (
+      masalaBoxSet.has(canonical.id) &&
+      MASALA_BOX_ALLOWANCE_BY_ID[canonical.id] !== undefined
+    ) {
+      const allowance = MASALA_BOX_ALLOWANCE_BY_ID[canonical.id];
+      if (quantity > allowance) {
+        addReason(
+          'STAPLE_LIMIT_EXCEEDED',
+          `Masala box item ${canonical.name} requires ${quantity} ${canonical.defaultUnit}, exceeding the ${allowance} ${canonical.defaultUnit} per-recipe limit.`
         );
       } else {
         usedIngredients.push({

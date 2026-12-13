@@ -504,6 +504,18 @@ export const CANONICAL_INGREDIENTS: CanonicalIngredient[] = [
     isStaple: false,
   },
   {
+    id: 'peanut_butter',
+    name: 'Peanut butter',
+    nameTa: 'வேர்க்கடலை வெண்ணெய்',
+    aliases: ['peanut butter', 'verkadalai vennai', 'வேர்க்கடலை வெண்ணெய்'],
+    defaultUnit: 'g',
+    category: 'nut_seed',
+    allergens: ['peanut'],
+    dietClassification: 'vegetarian',
+    isStaple: false,
+    defaultPurchaseQuantity: 200,
+  },
+  {
     id: 'cashew',
     name: 'Cashew',
     nameTa: 'முந்திரி',
@@ -1155,7 +1167,7 @@ for (const item of CANONICAL_INGREDIENTS) {
   }
 }
 
-export function normalizeTextKey(raw: string): string {
+function normalizeTextKey(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 

@@ -60,22 +60,6 @@ export async function idbSet<T>(key: string, value: T): Promise<void> {
   });
 }
 
-export async function idbDelete(key: string): Promise<void> {
-  if (!hasIndexedDB()) {
-    memoryFallback.delete(key);
-    return;
-  }
-
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const req = store.delete(key);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
-  });
-}
-
 export async function idbClearAll(): Promise<void> {
   if (!hasIndexedDB()) {
     memoryFallback.clear();

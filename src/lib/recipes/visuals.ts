@@ -68,7 +68,3 @@ export function getRecipeVisual(recipeName: string): RecipeVisual {
     caption: 'Illustrative placeholder',
   };
 }
-
-export function getRecipeImagePath(recipeName: string): string | null {
-  return getRecipeVisual(recipeName).src;
-}

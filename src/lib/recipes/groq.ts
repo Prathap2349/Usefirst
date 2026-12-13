@@ -1,3 +1,4 @@
+import { CANONICAL_INGREDIENTS } from '@/lib/ingredients/dictionary';
 import {
   GeminiGenerationResult,
   GeminiRawCallResult,
@@ -24,7 +25,7 @@ export function resetGroqCooldownForTests(): void {
   groqCooldownUntilMs = 0;
 }
 
-export function getGroqApiKey(): string | null {
+function getGroqApiKey(): string | null {
   const raw = process.env.GROQ_API_KEY?.trim();
   if (!raw || GROQ_PLACEHOLDERS.has(raw)) {
     return null;
@@ -315,9 +316,15 @@ export const GROQ_PANTRY_RECIPES_SCHEMA: GroqJsonSchemaSpec = {
               items: {
                 type: 'object',
                 properties: {
-                  ingredientName: { type: 'string' },
+                  ingredientName: {
+                    type: 'string',
+                    enum: CANONICAL_INGREDIENTS.map((i) => i.name),
+                  },
                   quantity: { type: 'number' },
-                  unit: { type: 'string' },
+                  unit: {
+                    type: 'string',
+                    enum: ['piece', 'g', 'ml'],
+                  },
                 },
                 required: ['ingredientName', 'quantity', 'unit'],
               },

@@ -31,7 +31,7 @@ const MAX_REQUESTS_PER_WINDOW = 15;
 let cachedRedis: Redis | null | undefined;
 let loggedMissingRedisProdWarning = false;
 
-export function getRedisClient(): Redis | null {
+function getRedisClient(): Redis | null {
   if (cachedRedis !== undefined) return cachedRedis;
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
   const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();

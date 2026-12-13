@@ -54,7 +54,7 @@ export function isAnyAiConfigured(): boolean {
   return isGeminiConfigured() || isGroqConfigured();
 }
 
-export function isFailoverErrorCode(
+function isFailoverErrorCode(
   code?: GeminiRawCallResult['errorCode']
 ): boolean {
   return (
@@ -76,6 +76,7 @@ export async function callAiJsonWithFailover(params: {
   maxOutputTokens?: number;
   temperature?: number;
   timeoutMs?: number;
+  deadlineMs?: number;
   preferredProvider?: AiProviderName;
   geminiCaller?: typeof callGeminiJsonWithFailover;
   groqCaller?: typeof callGroqJson;
@@ -85,6 +86,7 @@ export async function callAiJsonWithFailover(params: {
     : parseAiProviderOrder();
   const runGemini = params.geminiCaller ?? callGeminiJsonWithFailover;
   const runGroq = params.groqCaller ?? callGroqJson;
+  const hasGroqBackup = order.includes('groq');
 
   let lastResult: GeminiRawCallResult = {
     ok: false,
@@ -93,6 +95,18 @@ export async function callAiJsonWithFailover(params: {
   };
 
   for (const provider of order) {
+    const remainingMs =
+      params.deadlineMs !== undefined
+        ? params.deadlineMs - Date.now()
+        : (params.timeoutMs ?? 15_000);
+    if (params.deadlineMs !== undefined && remainingMs < 1500) {
+      return {
+        ok: false,
+        errorCode: 'TIMEOUT',
+        errorMessage: 'AI recipe generation timed out. Please try again.',
+      };
+    }
+
     const res =
       provider === 'gemini'
         ? await runGemini({
@@ -100,14 +114,21 @@ export async function callAiJsonWithFailover(params: {
             responseSchema: params.geminiResponseSchema,
             maxOutputTokens: params.maxOutputTokens,
             temperature: params.temperature,
-            timeoutMs: params.timeoutMs,
+            timeoutMs:
+              params.deadlineMs !== undefined && hasGroqBackup
+                ? Math.max(2000, Math.min(params.timeoutMs ?? 14_000, remainingMs - 6_000))
+                : Math.min(params.timeoutMs ?? 15_000, remainingMs),
+            deadlineMs:
+              params.deadlineMs !== undefined && hasGroqBackup
+                ? params.deadlineMs - 6_000
+                : params.deadlineMs,
           })
         : await runGroq({
             prompt: params.prompt,
             jsonSchema: params.groqJsonSchema,
             maxOutputTokens: params.maxOutputTokens,
             temperature: params.temperature,
-            timeoutMs: params.timeoutMs,
+            timeoutMs: Math.min(params.timeoutMs ?? 15_000, Math.max(1500, remainingMs)),
           });
 
     if (res.ok) {
@@ -137,6 +158,7 @@ export async function generateAiCandidates(params: {
   acceptedNames?: string[];
   recentRecipeNames?: string[];
   intent?: RequestIntent;
+  deadlineMs?: number;
   preferredProvider?: AiProviderName;
   geminiGenerator?: typeof generateGeminiCandidates;
   groqCaller?: typeof callGroqJson;
@@ -151,6 +173,7 @@ export async function generateAiCandidates(params: {
 
   const runGemini = params.geminiGenerator ?? generateGeminiCandidates;
   const runGroq = params.groqCaller ?? callGroqJson;
+  const hasGroqBackup = order.includes('groq');
 
   let lastResult: GeminiGenerationResult = {
     ok: false,
@@ -160,6 +183,19 @@ export async function generateAiCandidates(params: {
   };
 
   for (const provider of order) {
+    const remainingMs =
+      params.deadlineMs !== undefined
+        ? params.deadlineMs - Date.now()
+        : 15_000;
+    if (params.deadlineMs !== undefined && remainingMs < 1500) {
+      return {
+        ok: false,
+        candidates: [],
+        errorCode: 'TIMEOUT',
+        errorMessage: 'AI recipe generation timed out. Please try again.',
+      };
+    }
+
     let res: GeminiGenerationResult;
     if (provider === 'gemini') {
       res = await runGemini({
@@ -171,6 +207,10 @@ export async function generateAiCandidates(params: {
         acceptedNames: params.acceptedNames,
         recentRecipeNames: params.recentRecipeNames,
         intent: params.intent,
+        deadlineMs:
+          params.deadlineMs !== undefined && hasGroqBackup
+            ? params.deadlineMs - 6_000
+            : params.deadlineMs,
       });
     } else {
       const prompt = buildPrompt({
@@ -188,7 +228,7 @@ export async function generateAiCandidates(params: {
         jsonSchema: GROQ_PANTRY_RECIPES_SCHEMA,
         maxOutputTokens: 4096,
         temperature: getConfiguredGeminiTemperature(),
-        timeoutMs: 15_000,
+        timeoutMs: Math.min(15_000, Math.max(1500, remainingMs)),
       });
       res = parseGroqRecipesPayload(rawGroq);
     }
