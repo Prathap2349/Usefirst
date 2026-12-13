@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   Cloud,
   Download,
+  Globe,
   HardDrive,
   LogOut,
   Monitor,
@@ -19,6 +20,7 @@ import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MasalaBoxEditor } from '@/components/MasalaBoxEditor';
+import { UI_LANGUAGES } from '@/lib/i18n/languages';
 import { DEFAULT_MASALA_BOX_IDS } from '@/lib/storage/defaults';
 import { ThemeMode } from '@/lib/types';
 
@@ -34,6 +36,9 @@ type DestructiveAction =
 
 export default function SettingsPage() {
   const {
+    uiLanguage,
+    setUiLanguage,
+    t,
     themeMode,
     setThemeMode,
     preferences,
@@ -73,7 +78,7 @@ export default function SettingsPage() {
     a.download = `usefirst-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Backup JSON downloaded.');
+    showToast(`${t('settings.exportBackup')} ✓`);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -119,39 +124,39 @@ export default function SettingsPage() {
     { title: string; desc: string; label: string }
   > = {
     pantry: {
-      title: 'Clear your pantry?',
-      desc: 'This removes all ingredients from your local pantry. Your saved recipes and history remain intact.',
-      label: 'Clear Pantry',
+      title: t('settings.clearLocalConfirmTitle'),
+      desc: t('settings.clearLocalConfirmDesc'),
+      label: t('common.clear'),
     },
     history: {
-      title: 'Clear generation history?',
-      desc: 'This deletes all recorded recipe-generation history on this device.',
-      label: 'Clear History',
+      title: t('history.clearConfirmTitle'),
+      desc: t('history.clearConfirmDesc'),
+      label: t('history.clearAll'),
     },
     saved: {
-      title: 'Clear saved recipes?',
-      desc: 'This removes all bookmarked and favourite recipes from this device.',
-      label: 'Clear Saved Recipes',
+      title: t('settings.clearLocalConfirmTitle'),
+      desc: t('settings.clearLocalConfirmDesc'),
+      label: t('common.clear'),
     },
     shopping: {
-      title: 'Clear shopping list?',
-      desc: 'This removes all items from your shopping list on this device.',
-      label: 'Clear Shopping List',
+      title: t('shopping.clearAll'),
+      desc: t('settings.clearLocalConfirmDesc'),
+      label: t('shopping.clearAll'),
     },
     all_local: {
-      title: 'Clear all local UseFirst data?',
-      desc: 'This permanently deletes your local pantry, preferences, saved recipes, history, and activity log on this browser.',
-      label: 'Clear All Local Data',
+      title: t('settings.clearLocalConfirmTitle'),
+      desc: t('settings.clearLocalConfirmDesc'),
+      label: t('settings.clearLocalBtn'),
     },
     signout_clear: {
-      title: 'Sign out and clear data on this device?',
-      desc: 'Signs you out and wipes all local UseFirst data on this browser. Recommended on shared devices.',
-      label: 'Sign Out & Clear Device',
+      title: t('auth.signOutBtn'),
+      desc: t('settings.clearLocalConfirmDesc'),
+      label: t('auth.signOutBtn'),
     },
     delete_account: {
-      title: 'Delete your cloud account?',
-      desc: 'This permanently deletes your cloud-synced kitchen data and authentication account. Local browser data on this device is not automatically erased unless you clear it separately.',
-      label: 'Delete Account',
+      title: t('common.delete'),
+      desc: t('settings.clearLocalConfirmDesc'),
+      label: t('common.delete'),
     },
   };
 
@@ -162,30 +167,31 @@ export default function SettingsPage() {
       <main id="main" className="mx-auto max-w-7xl space-y-8 px-4 py-8 pb-24 sm:px-6 md:pb-8 lg:px-8">
         <div className="border-b border-[var(--border-subtle)] pb-6">
           <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-            Settings &amp; Privacy
+            {t('settings.title')}
           </h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Manage appearance, local browser storage, backups, and optional cloud synchronization.
+            {t('settings.subtitle')}
           </p>
         </div>
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-          {/* Side menu (desktop) / Top row (mobile) */}
+          {/* Side menu */}
           <nav
-            aria-label="Settings sections"
+            aria-label={t('settings.title')}
             className="uf-panel flex flex-wrap gap-1.5 p-3 lg:sticky lg:top-24 lg:col-span-3 lg:flex-col"
           >
             {[
-              { href: '#appearance', label: 'Appearance' },
-              { href: '#masala-box', label: 'Masala box' },
-              { href: '#storage', label: 'Storage & Sync' },
-              { href: '#backup', label: 'Backup & Restore' },
-              { href: '#clear-data', label: 'Clear data' },
+              { href: '#language', label: t('settings.languageTitle') },
+              { href: '#appearance', label: t('settings.appearanceTitle') },
+              { href: '#masala-box', label: t('prefs.masalaBox') },
+              { href: '#storage', label: t('settings.storageTitle') },
+              { href: '#backup', label: t('settings.backupTitle') },
+              { href: '#clear-data', label: t('settings.clearLocalTitle') },
             ].map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="inline-flex min-h-[42px] items-center rounded-[10px] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--sage-soft)] hover:text-[var(--link-forest)]"
+                className="inline-flex min-h-[44px] items-center rounded-[10px] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--sage-soft)] hover:text-[var(--link-forest)]"
               >
                 {item.label}
               </a>
@@ -193,264 +199,289 @@ export default function SettingsPage() {
           </nav>
 
           <div className="space-y-6 lg:col-span-9">
-        {/* Appearance */}
-        <section id="appearance" className="uf-panel scroll-mt-24">
-          <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-            Appearance
-          </h2>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Choose Light (warm ivory), Dark (deep charcoal &amp; forest), or follow your operating system.
-          </p>
-
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            {(
-              [
-                { value: 'light', label: 'Light', icon: Sun },
-                { value: 'dark', label: 'Dark', icon: Moon },
-                { value: 'system', label: 'System', icon: Monitor },
-              ] as { value: ThemeMode; label: string; icon: typeof Sun }[]
-            ).map((opt) => {
-              const Icon = opt.icon;
-              const active = themeMode === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setThemeMode(opt.value)}
-                  className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border py-3 text-xs font-medium transition ${
-                    active
-                      ? 'border-[var(--primary-forest)] bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)] ring-1 ring-[var(--primary-forest)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* My masala box */}
-        <section id="masala-box" className="uf-panel scroll-mt-24 space-y-3">
-          <MasalaBoxEditor
-            selectedIds={preferences.masalaBox ?? DEFAULT_MASALA_BOX_IDS}
-            onChange={(nextIds) =>
-              setPreferences({ ...preferences, masalaBox: nextIds })
-            }
-          />
-        </section>
-
-        {/* Storage Mode & Privacy Explanation */}
-        <section id="storage" className="uf-panel scroll-mt-24 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              {storageMode === 'cloud' && user ? (
-                <Cloud className="h-5 w-5 text-[var(--primary-forest)]" />
-              ) : (
-                <HardDrive className="h-5 w-5 text-[var(--primary-forest)]" />
-              )}
-              <div>
+            {/* App & Voice Language */}
+            <section id="language" className="uf-panel scroll-mt-24">
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
                 <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-                  Current storage mode:{' '}
-                  {storageMode === 'cloud' && user
-                    ? `Cloud sync (${!isOnline ? 'Offline' : syncStatus.replace('_', ' ')})`
-                    : `Local-only Guest (${isOnline ? 'Online' : 'Offline'})`}
+                  {t('settings.languageTitle')}
                 </h2>
-                {lastSyncedAt && user && (
-                  <p className="text-[11px] text-[var(--text-muted)]">
-                    Last synced: {new Date(lastSyncedAt).toLocaleString()}
-                  </p>
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                {t('settings.languageDesc')}
+              </p>
+
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {UI_LANGUAGES.map((lang) => {
+                  const active = lang.code === uiLanguage;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      onClick={() => setUiLanguage(lang.code)}
+                      aria-pressed={active}
+                      className={`flex min-h-[48px] flex-col items-start justify-center rounded-[10px] border px-3.5 py-2.5 text-left transition ${
+                        active
+                          ? 'border-[var(--primary-forest)] bg-[var(--sage-soft)] text-[var(--link-forest)] ring-1 ring-[var(--primary-forest)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
+                      }`}
+                    >
+                      <span className="text-sm font-semibold">{lang.nativeName}</span>
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {lang.englishName}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Appearance */}
+            <section id="appearance" className="uf-panel scroll-mt-24">
+              <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
+                {t('settings.appearanceTitle')}
+              </h2>
+
+              <div className="mt-4 grid grid-cols-3 gap-3">
+                {(
+                  [
+                    { value: 'light', label: t('settings.themeLight'), icon: Sun },
+                    { value: 'dark', label: t('settings.themeDark'), icon: Moon },
+                    { value: 'system', label: t('settings.themeSystem'), icon: Monitor },
+                  ] as { value: ThemeMode; label: string; icon: typeof Sun }[]
+                ).map((opt) => {
+                  const Icon = opt.icon;
+                  const active = themeMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setThemeMode(opt.value)}
+                      className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border py-3 text-xs font-medium transition ${
+                        active
+                          ? 'border-[var(--primary-forest)] bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)] ring-1 ring-[var(--primary-forest)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* My masala box */}
+            <section id="masala-box" className="uf-panel scroll-mt-24 space-y-3">
+              <MasalaBoxEditor
+                selectedIds={preferences.masalaBox ?? DEFAULT_MASALA_BOX_IDS}
+                onChange={(nextIds) =>
+                  setPreferences({ ...preferences, masalaBox: nextIds })
+                }
+              />
+            </section>
+
+            {/* Storage Mode */}
+            <section id="storage" className="uf-panel scroll-mt-24 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  {storageMode === 'cloud' && user ? (
+                    <Cloud className="h-5 w-5 text-[var(--primary-forest)]" />
+                  ) : (
+                    <HardDrive className="h-5 w-5 text-[var(--primary-forest)]" />
+                  )}
+                  <div>
+                    <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
+                      {storageMode === 'cloud' && user
+                        ? `${t('settings.cloudMode')} (${!isOnline ? t('nav.offline') : syncStatus.replace('_', ' ')})`
+                        : `${t('settings.localMode')} (${isOnline ? '' : t('nav.offline')})`}
+                    </h2>
+                    {lastSyncedAt && user && (
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {t('nav.synced')}: {new Date(lastSyncedAt).toLocaleString()}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {user ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={() => void syncNow()}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3.5 py-2 text-xs font-medium text-white disabled:opacity-60"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                      <span>{syncing ? t('nav.syncing') : t('nav.synced')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void signOut()}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>{t('auth.signOutBtn')}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <Link
+                    href="/auth"
+                    className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--link-forest)] hover:bg-[var(--bg-warm)]"
+                  >
+                    {supabaseConfigured ? t('nav.signIn') : t('settings.cloudMode')}
+                  </Link>
                 )}
               </div>
-            </div>
 
-            {user ? (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={syncing}
-                  onClick={() => void syncNow()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3.5 py-2 text-xs font-medium text-white disabled:opacity-60"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                  <span>{syncing ? 'Syncing...' : 'Sync now'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign out</span>
-                </button>
+              <div className="grid grid-cols-1 gap-6 pt-2 text-xs sm:grid-cols-2">
+                <div>
+                  <p className="font-semibold text-[var(--text-charcoal)]">
+                    {t('settings.localMode')}
+                  </p>
+                  <p className="mt-1.5 leading-relaxed text-[var(--text-muted)]">
+                    {t('home.localPrivacyNote')}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-semibold text-[var(--text-charcoal)]">
+                    {t('settings.cloudMode')}
+                  </p>
+                  <p className="mt-1.5 leading-relaxed text-[var(--text-muted)]">
+                    {t('cook.aiNote')}
+                  </p>
+                </div>
               </div>
-            ) : (
-              <Link
-                href="/auth"
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--link-forest)] hover:bg-[var(--bg-warm)]"
-              >
-                {supabaseConfigured
-                  ? 'Sign in for optional cloud sync'
-                  : 'Cloud sync (Setup info)'}
-              </Link>
-            )}
-          </div>
+            </section>
 
-          <div className="grid grid-cols-1 gap-6 pt-2 text-xs sm:grid-cols-2">
-            <div>
-              <p className="font-semibold text-[var(--text-charcoal)]">
-                What is stored locally
-              </p>
-              <p className="mt-1.5 leading-relaxed text-[var(--text-muted)]">
-                Pantry ingredients, quantities, priorities, expiry dates, saved recipes, and generation history are stored in IndexedDB; preferences and theme are stored in localStorage. Local browser storage is specific to this device and browser—signing into the same Google/Gmail account on another device does not automatically synchronize local browser storage.
-              </p>
-            </div>
-            <div>
-              <p className="font-semibold text-[var(--text-charcoal)]">
-                External AI &amp; Cloud storage
-              </p>
-              <p className="mt-1.5 leading-relaxed text-[var(--text-muted)]">
-                When you click Generate Recipes, your entered ingredients, cooking preferences, and optional prompt are sent to the configured AI service (Google Gemini, or Groq when the backup is used). Cloud sync only activates if you explicitly sign in with an optional account.
-              </p>
-            </div>
-          </div>
-        </section>
+            {/* Export & Import */}
+            <section id="backup" className="uf-panel scroll-mt-24">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-[var(--link-forest)]" />
+                <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
+                  {t('settings.backupTitle')}
+                </h2>
+              </div>
 
-        {/* Export & Import */}
-        <section id="backup" className="uf-panel scroll-mt-24">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-[var(--link-forest)]" />
-            <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-              Data Export &amp; Import
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Download a portable JSON backup of your pantry, preferences, saved recipes, and history, or restore from a previous backup.
-          </p>
-
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={handleDownloadBackup}
-              className="uf-btn uf-btn-primary text-xs"
-            >
-              <Download className="h-4 w-4" />
-              <span>Export personal data (JSON)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="uf-btn uf-btn-secondary text-xs"
-            >
-              <Upload className="h-4 w-4" />
-              <span>Import backup</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json,.json"
-              onChange={(e) => void handleImportFile(e)}
-              className="hidden"
-            />
-          </div>
-
-          {importError && (
-            <p className="mt-3 text-xs text-[var(--badge-danger-text)]">
-              {importError}
-            </p>
-          )}
-        </section>
-
-        {/* Destructive Controls */}
-        <section id="clear-data" className="uf-panel scroll-mt-24 border-[var(--badge-danger-border)]">
-          <h2 className="text-base font-semibold text-[var(--badge-danger-text)]">
-            Clear Data &amp; Account Controls
-          </h2>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Every destructive action asks for confirmation before deleting your data.
-          </p>
-
-          <div className="mt-4 flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              onClick={() => setConfirmAction('pantry')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear pantry</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmAction('history')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear history</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmAction('saved')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear saved recipes</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmAction('shopping')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear shopping list</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmAction('all_local')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--badge-danger-text)]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear all local data</span>
-            </button>
-
-            {user && (
-              <>
+              <div className="mt-4 flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={() => setConfirmAction('signout_clear')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--badge-danger-text)] hover:bg-[var(--badge-danger-bg)]"
+                  onClick={handleDownloadBackup}
+                  className="uf-btn uf-btn-primary min-h-[44px] text-xs"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign out &amp; clear device</span>
+                  <Download className="h-4 w-4" />
+                  <span>{t('settings.exportBackup')}</span>
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => {
-                    setDeleteConfirmEmail('');
-                    setDeleteDialogOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#b91c1c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#991b1b]"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="uf-btn uf-btn-secondary min-h-[44px] text-xs"
+                >
+                  <Upload className="h-4 w-4" />
+                  <span>{t('settings.importBackup')}</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => void handleImportFile(e)}
+                  className="hidden"
+                />
+              </div>
+
+              {importError && (
+                <p className="mt-3 text-xs text-[var(--badge-danger-text)]">
+                  {importError}
+                </p>
+              )}
+            </section>
+
+            {/* Destructive Controls */}
+            <section id="clear-data" className="uf-panel scroll-mt-24 border-[var(--badge-danger-border)]">
+              <h2 className="text-base font-semibold text-[var(--badge-danger-text)]">
+                {t('settings.clearLocalTitle')}
+              </h2>
+
+              <div className="mt-4 flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction('pantry')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete cloud account</span>
+                  <span>{t('nav.pantry')}</span>
                 </button>
-              </>
-            )}
-          </div>
-        </section>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction('history')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t('history.clearAll')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction('saved')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t('nav.saved')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction('shopping')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t('shopping.clearAll')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction('all_local')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--badge-danger-text)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t('settings.clearLocalBtn')}</span>
+                </button>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[var(--text-muted)]">
-          <span>UseFirst — AI suggests. Our engine checks.</span>
-          <div className="flex items-center gap-4">
-            <Link href="/privacy" className="hover:underline">
-              Privacy Policy
-            </Link>
-            <Link href="/terms" className="hover:underline">
-              Terms of Use
-            </Link>
-          </div>
-        </div>
+                {user && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction('signout_clear')}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--badge-danger-text)] hover:bg-[var(--badge-danger-bg)]"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>{t('auth.signOutBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteConfirmEmail('');
+                        setDeleteDialogOpen(true);
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#b91c1c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#991b1b]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>{t('common.delete')}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[var(--text-muted)]">
+              <span>UseFirst — {t('brand.tagline')}</span>
+              <div className="flex items-center gap-4">
+                <Link href="/privacy" className="hover:underline">
+                  {t('home.privacyPolicy')}
+                </Link>
+                <Link href="/terms" className="hover:underline">
+                  {t('home.termsOfUse')}
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </main>
@@ -482,28 +513,27 @@ export default function SettingsPage() {
               id="delete-account-title"
               className="text-base font-semibold text-[var(--badge-danger-text)]"
             >
-              Delete your cloud account?
+              {t('common.delete')}
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
-              This permanently deletes your cloud-synced kitchen data and authentication account. Type{' '}
-              <strong className="text-[var(--text-charcoal)]">{user.email}</strong> to confirm.
+              <strong className="text-[var(--text-charcoal)]">{user.email}</strong>
             </p>
             <input
               type="email"
               required
               value={deleteConfirmEmail}
               onChange={(e) => setDeleteConfirmEmail(e.target.value)}
-              placeholder={user.email ?? 'Enter your email'}
-              aria-label="Type your email to confirm account deletion"
+              placeholder={user.email ?? 'you@example.com'}
+              aria-label={user.email ?? 'Email'}
               className="mt-4 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-sm text-[var(--text-charcoal)]"
             />
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteDialogOpen(false)}
-                className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
+                className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
@@ -511,9 +541,9 @@ export default function SettingsPage() {
                   deleteConfirmEmail.trim().toLowerCase() !==
                   (user.email ?? '').trim().toLowerCase()
                 }
-                className="rounded-xl bg-[#b91c1c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#991b1b] disabled:opacity-50"
+                className="min-h-[44px] rounded-xl bg-[#b91c1c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#991b1b] disabled:opacity-50"
               >
-                Delete Account
+                {t('common.delete')}
               </button>
             </div>
           </form>
