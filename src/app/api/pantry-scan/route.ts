@@ -20,6 +20,14 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const MAX_UPLOAD_BYTES = 4_200_000;
 
+// The route declares maxDuration = 30s. Keep a hard internal budget so a slow
+// or rate-limited provider can never push the function past the host limit and
+// turn a precise error message into an opaque aborted request.
+const SCAN_BUDGET_MS = 22_000;
+const MAX_ATTEMPT_MS = 12_000;
+const MIN_ATTEMPT_MS = 1_500;
+const GROQ_RESERVE_MS = 6_000;
+
 const ScanJsonRequestSchema = z.object({
   imageBase64: z.string().min(32).max(5_800_000),
   mimeType: z.enum([
@@ -195,7 +203,8 @@ function mapItemsToCandidates(
 
 async function tryGroqVisionFallback(
   imageBase64: string,
-  mimeType: string
+  mimeType: string,
+  timeoutMs: number = MAX_ATTEMPT_MS
 ): Promise<z.infer<typeof ScanOutputSchema> | null> {
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const groqVisionModel = process.env.GROQ_VISION_MODEL?.trim();
@@ -204,7 +213,10 @@ async function tryGroqVisionFallback(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12_000);
+  const timer = setTimeout(
+    () => controller.abort(),
+    Math.max(MIN_ATTEMPT_MS, timeoutMs)
+  );
   try {
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -353,9 +365,14 @@ export async function POST(req: NextRequest) {
     mimeType = parsed.data.mimeType;
   }
 
+  const deadlineMs = Date.now() + SCAN_BUDGET_MS;
   const keys = getConfiguredGeminiKeys();
   if (keys.length === 0) {
-    const groqResult = await tryGroqVisionFallback(imageBase64, mimeType);
+    const groqResult = await tryGroqVisionFallback(
+      imageBase64,
+      mimeType,
+      deadlineMs - Date.now()
+    );
     if (groqResult) {
       return NextResponse.json({
         status: 'ok',
@@ -382,11 +399,29 @@ export async function POST(req: NextRequest) {
     message: 'Could not scan photo right now. You can retry or add ingredients manually.',
   };
 
-  for (const apiKey of keys) {
+  const hasGroqVision = Boolean(
+    process.env.GROQ_API_KEY?.trim() && process.env.GROQ_VISION_MODEL?.trim()
+  );
+
+  apiKeyLoop: for (const apiKey of keys) {
     const ai = new GoogleGenAI({ apiKey });
     for (const model of modelChain) {
+      const remainingMs = deadlineMs - Date.now();
+      if (remainingMs < MIN_ATTEMPT_MS) {
+        console.warn(
+          '[pantry-scan] Scan budget exhausted; stopping the model chain early.'
+        );
+        break apiKeyLoop;
+      }
+      const attemptTimeoutMs = Math.min(
+        MAX_ATTEMPT_MS,
+        Math.max(
+          MIN_ATTEMPT_MS,
+          remainingMs - (hasGroqVision ? GROQ_RESERVE_MS : 0)
+        )
+      );
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12_000);
+      const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
       try {
         const response = await ai.models.generateContent({
           model,
@@ -489,7 +524,11 @@ export async function POST(req: NextRequest) {
   }
 
   // Graceful fallback to Groq vision if configured
-  const groqResult = await tryGroqVisionFallback(imageBase64, mimeType);
+  const groqResult = await tryGroqVisionFallback(
+    imageBase64,
+    mimeType,
+    Math.max(MIN_ATTEMPT_MS, deadlineMs - Date.now())
+  );
   if (groqResult) {
     return NextResponse.json({
       status: 'ok',

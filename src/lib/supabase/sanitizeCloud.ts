@@ -7,6 +7,7 @@ import {
   PantryItemSchema,
 } from '@/lib/validator/schema';
 import {
+  ACTIVITY_TYPES,
   ActivityRecord,
   HistoryRecord,
   PlannedMeal,
@@ -46,15 +47,7 @@ const PlannedMealSchema = z.object({
 
 const ActivityRecordSchema = z.object({
   id: z.string().min(1).max(100),
-  type: z.enum([
-    'recipe_generated',
-    'recipe_saved',
-    'recipe_cooked',
-    'pantry_updated',
-    'meal_planned',
-    'shopping_updated',
-    'data_exported',
-  ]),
+  type: z.enum(ACTIVITY_TYPES),
   label: z.string().min(1).max(240),
   timestamp: z.string().max(40),
 });

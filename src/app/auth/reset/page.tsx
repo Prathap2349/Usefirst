@@ -43,7 +43,7 @@ function getPasswordStrengthLabel(password: string): {
 
 export default function ResetPasswordPage() {
   const router = useRouter();
-  const { supabaseConfigured, showToast } = useAppStore();
+  const { t, supabaseConfigured, showToast } = useAppStore();
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -112,14 +112,14 @@ export default function ResetPasswordPage() {
         <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
           <Link
             href="/auth"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary-forest)] hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-medium text-[var(--primary-forest)] hover:underline"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back to sign in</span>
+            <span>{t('auth.signInBtn')}</span>
           </Link>
 
           <h1 className="font-editorial mt-5 text-3xl text-[var(--text-charcoal)]">
-            Set a new password
+            {t('auth.forgotTitle')}
           </h1>
           <p className="mt-1.5 text-xs text-[var(--text-muted)]">
             Choose a strong password of at least 8 characters for your UseFirst account.

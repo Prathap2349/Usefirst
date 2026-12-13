@@ -1,3 +1,4 @@
+import { normalizeUiLanguage, UiLanguage } from '@/lib/i18n';
 import { DEFAULT_PREFERENCES } from '@/lib/storage/defaults';
 import { CookingPreferences, StorageMode, ThemeMode } from '@/lib/types';
 
@@ -7,6 +8,7 @@ const STORAGE_MODE_KEY = 'usefirst_storage_mode';
 const LAST_SYNCED_KEY = 'usefirst_last_synced';
 const LOCAL_UPDATED_KEY = 'usefirst_local_updated_at';
 const YOUTUBE_LANG_KEY = 'usefirst_youtube_lang';
+const UI_LANGUAGE_KEY = 'usefirst_ui_language';
 
 const memoryPrefs = new Map<string, string>();
 
@@ -106,6 +108,15 @@ export function saveYouTubeLanguage(lang: 'english' | 'tamil'): void {
   writeRaw(YOUTUBE_LANG_KEY, lang);
 }
 
+export function loadUiLanguage(): UiLanguage {
+  const raw = readRaw(UI_LANGUAGE_KEY);
+  return normalizeUiLanguage(raw);
+}
+
+export function saveUiLanguage(lang: UiLanguage): void {
+  writeRaw(UI_LANGUAGE_KEY, normalizeUiLanguage(lang));
+}
+
 export function clearAllLocalSettings(): void {
   removeRaw(PREFS_KEY);
   removeRaw(THEME_KEY);
@@ -113,4 +124,5 @@ export function clearAllLocalSettings(): void {
   removeRaw(LAST_SYNCED_KEY);
   removeRaw(LOCAL_UPDATED_KEY);
   removeRaw(YOUTUBE_LANG_KEY);
+  removeRaw(UI_LANGUAGE_KEY);
 }

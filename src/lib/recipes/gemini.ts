@@ -1,4 +1,6 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { getLanguageMeta, normalizeUiLanguage } from '@/lib/i18n/languages';
+import { UiLanguage } from '@/lib/i18n/types';
 import {
   CANONICAL_INGREDIENTS,
   INGREDIENT_BY_ID,
@@ -134,6 +136,7 @@ export function buildPrompt(params: {
   acceptedNames?: string[];
   recentRecipeNames?: string[];
   intent?: RequestIntent;
+  uiLanguage?: UiLanguage;
 }): string {
   const {
     pantry,
@@ -144,7 +147,13 @@ export function buildPrompt(params: {
     acceptedNames,
     recentRecipeNames = [],
     intent: providedIntent,
+    uiLanguage: providedLanguage,
   } = params;
+
+  const targetLang = normalizeUiLanguage(
+    providedLanguage ?? preferences.uiLanguage
+  );
+  const langMeta = getLanguageMeta(targetLang);
 
   const intent =
     providedIntent ??
@@ -204,11 +213,16 @@ export function buildPrompt(params: {
     })
     .join(', ');
 
+  const languageSection =
+    targetLang === 'en'
+      ? ''
+      : `\nLANGUAGE REQUIREMENT:\n- Write "name", "description", and every step in "steps[]" in natural, simple, everyday ${langMeta.englishName} (${langMeta.nativeName}) so home cooks and elders can read it easily.\n- CRITICAL: Keep "ingredients[].ingredientName" as the EXACT English canonical name from SUPPORTED INGREDIENT VOCABULARY below, "ingredients[].unit" as "piece", "g", or "ml", and "requiredEquipment" in English so backend validation works.\n`;
+
   return `You are an Indian home-cooking recipe assistant for UseFirst.
 Generate EXACTLY ${count} distinct Indian recipe candidate(s) in valid JSON matching the schema.
 Aim for genuine variety: use different cooking methods and dish types across candidates (do not return multiple variations of the same dish unless requested).
 Keep steps concise (maximum 6 steps per recipe, each under 20 words).
-${requestedDishSection}
+${languageSection}${requestedDishSection}
 HARD CONSTRAINTS (MUST BE SATISFIED):
 - servings MUST be exactly 2 for every recipe.
 - cookingMinutes MUST be <= ${preferences.maxCookingMinutes}.
@@ -477,6 +491,7 @@ export async function generateGeminiCandidates(params: {
   acceptedNames?: string[];
   recentRecipeNames?: string[];
   intent?: RequestIntent;
+  uiLanguage?: UiLanguage;
   deadlineMs?: number;
 }): Promise<GeminiGenerationResult> {
   const prompt = buildPrompt(params);

@@ -39,12 +39,14 @@ export const CookingPreferencesSchema = z.object({
     .enum(['general_indian', 'south_indian', 'tamil_home', 'north_indian'])
     .optional(),
   masalaBox: z.array(z.string().min(1).max(64)).max(30).optional(),
+  uiLanguage: z.enum(['en', 'ta', 'hi', 'te', 'ml', 'kn']).optional(),
 });
 
 export const GenerateRequestSchema = z.object({
   pantry: z.array(PantryItemSchema).max(60),
   preferences: CookingPreferencesSchema,
   freeTextRequest: z.string().max(400).optional().default(''),
+  uiLanguage: z.enum(['en', 'ta', 'hi', 'te', 'ml', 'kn']).optional().default('en'),
   recentRecipeNames: z.array(z.string().max(120)).max(15).optional().default([]),
   ratedRecipes: z
     .array(

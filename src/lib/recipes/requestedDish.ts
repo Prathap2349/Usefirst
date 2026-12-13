@@ -1,5 +1,7 @@
 import { Type } from '@google/genai';
 import { z } from 'zod';
+import { getLanguageMeta, normalizeUiLanguage } from '@/lib/i18n/languages';
+import { UiLanguage } from '@/lib/i18n/types';
 import {
   ALLERGEN_LABELS,
   INGREDIENT_BY_ID,
@@ -110,7 +112,17 @@ function isDietAllowed(
   return true;
 }
 
-function buildRequestedDishPrompt(freeTextRequest: string): string {
+function buildRequestedDishPrompt(
+  freeTextRequest: string,
+  uiLanguage: UiLanguage
+): string {
+  const langMeta = getLanguageMeta(uiLanguage);
+  const languageRule =
+    uiLanguage === 'en'
+      ? ''
+      : `- Write "name", "description", and "steps[]" in natural, simple, everyday ${langMeta.englishName} (${langMeta.nativeName}) so home cooks and elders can read it easily.
+- Keep "ingredients[].ingredientName", "unit", "dietType", "allergens[]", and "requiredEquipment[]" in English so backend validation and dietary checks work accurately.
+`;
   return `You are an authentic Indian & home-cooking recipe assistant.
 Write the ORIGINAL, traditional recipe for the user's requested dish for EXACTLY 2 servings, with real quantities.
 
@@ -122,7 +134,7 @@ STRICT RULES:
 - Declare dietType as one of: "vegetarian", "egg", or "non_vegetarian".
 - Declare allergens[] using any applicable tags from: peanut, milk, egg, wheat, soy, tree_nut, fish, shellfish.
 - Keep steps concise: maximum 8 steps, each under 25 words.
-
+${languageRule}
 USER REQUESTED DISH:
 """
 ${freeTextRequest.trim()}
@@ -133,6 +145,7 @@ export async function generateRequestedDish(params: {
   freeTextRequest: string;
   pantry: PantryItem[];
   preferences: CookingPreferences;
+  uiLanguage?: UiLanguage;
   rawGenerator?: RequestedDishRawGeneratorFn;
   aiConfigured?: boolean;
 }): Promise<RequestedDishResult> {
@@ -140,6 +153,7 @@ export async function generateRequestedDish(params: {
     freeTextRequest,
     pantry,
     preferences,
+    uiLanguage,
     rawGenerator,
     aiConfigured = isAnyAiConfigured(),
   } = params;
@@ -153,7 +167,8 @@ export async function generateRequestedDish(params: {
     };
   }
 
-  const prompt = buildRequestedDishPrompt(freeTextRequest);
+  const targetLang = normalizeUiLanguage(uiLanguage ?? preferences.uiLanguage);
+  const prompt = buildRequestedDishPrompt(freeTextRequest, targetLang);
   const rawRes: GeminiRawCallResult & { provider?: AiProviderName } = rawGenerator
     ? await rawGenerator({ prompt })
     : await callAiJsonWithFailover({

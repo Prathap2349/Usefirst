@@ -67,7 +67,7 @@ export function WatchAndCook({
   collapsible = false,
   defaultOpen = true,
 }: WatchAndCookProps) {
-  const { savedRecipes, setRecipeVideo, removeRecipeVideo } = useAppStore();
+  const { savedRecipes, setRecipeVideo, removeRecipeVideo, t } = useAppStore();
 
   const savedRecord = useMemo(
     () => savedRecipes.find((r) => r.signature === signature),
@@ -257,7 +257,7 @@ export function WatchAndCook({
             aria-hidden="true"
           />
           <h3 className="text-sm font-semibold text-[var(--text-charcoal)]">
-            Watch &amp; Cook
+            {t('watch.title')}
           </h3>
           {nameTa && (
             <span className="hidden text-[11px] text-[var(--text-muted)] sm:inline">
@@ -633,7 +633,7 @@ export function WatchAndCook({
 
                 {!searching && searchState?.status === 'not_configured' && (
                   <div className="rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] p-3 text-xs text-[var(--badge-warn-text)]">
-                    In-app YouTube search is not configured on this server. Use &ldquo;Open in YouTube&rdquo; or paste a video link below.
+                    {t('watch.notConfigured')}
                   </div>
                 )}
 
@@ -724,9 +724,9 @@ export function WatchAndCook({
 
       <ConfirmDialog
         open={confirmRemove}
-        title="Remove attached video?"
+        title={t('common.remove')}
         description="This removes the YouTube video link from this saved recipe."
-        confirmLabel="Remove"
+        confirmLabel={t('common.remove')}
         destructive
         onConfirm={() => {
           setConfirmRemove(false);

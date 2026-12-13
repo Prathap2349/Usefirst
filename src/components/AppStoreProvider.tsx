@@ -5,12 +5,20 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import { useRouter } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import {
+  createTranslator,
+  getLanguageMeta,
+  normalizeUiLanguage,
+  TranslatorFn,
+  UiLanguage,
+} from '@/lib/i18n';
 import {
   getDefaultPurchaseQuantity,
   INGREDIENT_BY_ID,
@@ -32,11 +40,13 @@ import {
   loadLocalUpdatedAt,
   loadStorageMode,
   loadThemeMode,
+  loadUiLanguage,
   saveLastSyncedAt,
   saveLocalPreferences,
   saveLocalUpdatedAt,
   saveStorageMode,
   saveThemeMode,
+  saveUiLanguage,
 } from '@/lib/storage/localPrefs';
 import {
   getSupabaseBrowserClient,
@@ -101,6 +111,8 @@ interface AppStoreContextValue {
   syncing: boolean;
   themeMode: ThemeMode;
   resolvedTheme: 'light' | 'dark';
+  uiLanguage: UiLanguage;
+  t: TranslatorFn;
   pantry: PantryItem[];
   preferences: CookingPreferences;
   history: HistoryRecord[];
@@ -112,6 +124,7 @@ interface AppStoreContextValue {
   toastMessage: string | null;
   showToast: (msg: string) => void;
   setThemeMode: (mode: ThemeMode) => void;
+  setUiLanguage: (lang: UiLanguage) => void;
   addOrMergePantryItem: (item: PantryItem) => void;
   updatePantryItem: (
     ingredientId: string,
@@ -196,6 +209,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
+  const [uiLanguage, setUiLanguageState] = useState<UiLanguage>('en');
 
   const [pantry, setPantry] = useState<PantryItem[]>([]);
   const [preferences, setPreferencesState] =
@@ -302,7 +316,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       setMealPlan(storedMealPlan);
       setActivityLog(storedActivity);
       setPurchasedMissing(storedPurchased);
-      setPreferencesState(loadLocalPreferences());
+      const loadedPrefs = loadLocalPreferences();
+      const loadedLang = loadUiLanguage();
+      const resolvedLang = normalizeUiLanguage(
+        loadedLang !== 'en' ? loadedLang : loadedPrefs.uiLanguage
+      );
+      setPreferencesState({ ...loadedPrefs, uiLanguage: resolvedLang });
+      setUiLanguageState(resolvedLang);
       setThemeModeState(loadThemeMode());
       setStorageModeState(loadStorageMode());
       setLastSyncedAtState(loadLastSyncedAt());
@@ -351,10 +371,19 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => media.removeEventListener('change', apply);
   }, [themeMode]);
 
+  // Sync <html lang> with selected UI language
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = getLanguageMeta(uiLanguage).htmlLang;
+  }, [uiLanguage]);
+
   const applyCloudStateLocally = useCallback((rawCloud: CloudKitchenState) => {
     const cloud = sanitizeCloudKitchenState(rawCloud);
+    const cloudLang = normalizeUiLanguage(cloud.preferences.uiLanguage);
     setPantry(cloud.pantry);
-    setPreferencesState(cloud.preferences);
+    setPreferencesState({ ...cloud.preferences, uiLanguage: cloudLang });
+    setUiLanguageState(cloudLang);
+    saveUiLanguage(cloudLang);
     setSavedRecipes(cloud.saved_recipes);
     setHistory(cloud.history);
     setShoppingList(cloud.shopping_list);
@@ -638,6 +667,21 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     (mode: ThemeMode) => {
       setThemeModeState(mode);
       saveThemeMode(mode);
+      markLocalMutated();
+    },
+    [markLocalMutated]
+  );
+
+  const setUiLanguage = useCallback(
+    (lang: UiLanguage) => {
+      const safeLang = normalizeUiLanguage(lang);
+      setUiLanguageState(safeLang);
+      saveUiLanguage(safeLang);
+      setPreferencesState((prev) => {
+        const next = { ...prev, uiLanguage: safeLang };
+        saveLocalPreferences(next);
+        return next;
+      });
       markLocalMutated();
     },
     [markLocalMutated]
@@ -1202,6 +1246,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setActivityLog([]);
     setPurchasedMissing([]);
     setPreferencesState(DEFAULT_PREFERENCES);
+    setUiLanguageState('en');
     setThemeModeState('system');
     setStorageModeState('local');
     await idbClearAll();
@@ -1402,6 +1447,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       mealPlan,
       activityLog,
       themeMode,
+      uiLanguage,
     });
     appendActivity('data_exported', 'Exported local JSON backup');
     return JSON.stringify(payload, null, 2);
@@ -1415,6 +1461,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     savedRecipes,
     shoppingList,
     themeMode,
+    uiLanguage,
   ]);
 
   const importBackupJson = useCallback(
@@ -1422,8 +1469,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const parsed = parseAndValidateBackup(raw);
       if (!parsed.ok) return { ok: false, error: parsed.error };
       const d = parsed.data;
+      const restoredLang = normalizeUiLanguage(d.uiLanguage ?? d.preferences.uiLanguage);
       setPantry(d.pantry);
-      setPreferencesState(d.preferences);
+      setPreferencesState({ ...d.preferences, uiLanguage: restoredLang });
+      setUiLanguageState(restoredLang);
       setSavedRecipes(d.savedRecipes);
       setHistory(d.history);
       setShoppingList(d.shoppingList ?? []);
@@ -1437,7 +1486,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       void idbSet(IDB_KEYS.shoppingList, d.shoppingList ?? []);
       void idbSet(IDB_KEYS.mealPlan, d.mealPlan ?? []);
       void idbSet(IDB_KEYS.activityLog, d.activityLog);
-      saveLocalPreferences(d.preferences);
+      saveLocalPreferences({ ...d.preferences, uiLanguage: restoredLang });
+      saveUiLanguage(restoredLang);
       saveThemeMode(d.themeMode);
       markLocalMutated();
 
@@ -1607,6 +1657,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [showToast]);
 
+  const t = useMemo(() => createTranslator(uiLanguage), [uiLanguage]);
+
   return (
     <AppStoreContext.Provider
       value={{
@@ -1621,6 +1673,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         syncing,
         themeMode,
         resolvedTheme,
+        uiLanguage,
+        t,
         pantry,
         preferences,
         history,
@@ -1632,6 +1686,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         toastMessage,
         showToast,
         setThemeMode,
+        setUiLanguage,
         addOrMergePantryItem,
         updatePantryItem,
         adjustPantryQuantity,

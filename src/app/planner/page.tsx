@@ -15,9 +15,13 @@ import {
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { CookingModeModal } from '@/components/CookingModeModal';
-import { resolveIngredientAlias } from '@/lib/ingredients/dictionary';
+import {
+  getLocalizedIngredientName,
+  resolveIngredientAlias,
+} from '@/lib/ingredients/dictionary';
 import { suggestWeeklyPlan } from '@/lib/recipes/plannerSuggestions';
 import { DayOfWeek, MealSlotType, PlannedMeal, RecipeCandidate } from '@/lib/types';
+import { TranslationKey } from '@/lib/i18n/types';
 
 const DAYS: DayOfWeek[] = [
   'Monday',
@@ -31,13 +35,6 @@ const DAYS: DayOfWeek[] = [
 
 const SLOTS: MealSlotType[] = ['breakfast', 'lunch', 'dinner', 'snacks'];
 
-const SLOT_LABELS: Record<MealSlotType, string> = {
-  breakfast: 'Breakfast',
-  lunch: 'Lunch',
-  dinner: 'Dinner',
-  snacks: 'Snacks',
-};
-
 function getTodayDayOfWeek(): DayOfWeek {
   const idx = new Date().getDay();
   return DAYS[idx === 0 ? 6 : idx - 1];
@@ -45,6 +42,8 @@ function getTodayDayOfWeek(): DayOfWeek {
 
 export default function WeeklyPlannerPage() {
   const {
+    uiLanguage,
+    t,
     mealPlan,
     savedRecipes,
     history,
@@ -89,7 +88,7 @@ export default function WeeklyPlannerPage() {
       existingPlan: mealPlan,
     });
     if (suggestions.length === 0) {
-      showToast('Save or generate at least one recipe first to auto-fill your week.');
+      showToast(t('dash.noSavedYet'));
       return;
     }
     for (const s of suggestions) {
@@ -101,7 +100,7 @@ export default function WeeklyPlannerPage() {
         candidate: s.candidate,
       });
     }
-    showToast(`Added ${suggestions.length} pantry-prioritized meals to empty slots.`);
+    showToast(`${suggestions.length} ✓`);
   };
 
   const handleCopyDay = (targetDay: DayOfWeek, sourceDay: DayOfWeek) => {
@@ -116,7 +115,7 @@ export default function WeeklyPlannerPage() {
         candidate: m.candidate,
       });
     }
-    showToast(`Copied ${sourceMeals.length} meal(s) from ${sourceDay} to ${targetDay}.`);
+    showToast(`${sourceMeals.length} ✓`);
     setCopyFromDay('');
   };
 
@@ -144,7 +143,6 @@ export default function WeeklyPlannerPage() {
     }
   };
 
-  // Compute available vs missing ingredients across planned meals
   const pantryGap = useMemo(() => {
     const pantryMap = new Map(pantry.map((p) => [p.ingredientId, p]));
     const needed = new Map<
@@ -161,7 +159,7 @@ export default function WeeklyPlannerPage() {
         const prev = needed.get(id);
         needed.set(id, {
           ingredientId: id,
-          name: res.ingredient.name,
+          name: getLocalizedIngredientName(res.ingredient, uiLanguage),
           required: Number(((prev?.required ?? 0) + ing.quantity).toFixed(3)),
           unit: res.ingredient.defaultUnit,
         });
@@ -192,7 +190,7 @@ export default function WeeklyPlannerPage() {
     }
 
     return { available, missing };
-  }, [mealPlan, pantry]);
+  }, [mealPlan, pantry, uiLanguage]);
 
   const handleDuplicateMeal = (meal: PlannedMeal) => {
     addPlannedMeal({
@@ -202,7 +200,7 @@ export default function WeeklyPlannerPage() {
       recipeSignature: meal.recipeSignature,
       candidate: meal.candidate,
     });
-    showToast(`Duplicated "${meal.recipeName}".`);
+    showToast(`${meal.recipeName} ✓`);
   };
 
   const handleClearDay = (day: DayOfWeek) => {
@@ -211,7 +209,7 @@ export default function WeeklyPlannerPage() {
     for (const m of dayMeals) {
       removePlannedMeal(m.id);
     }
-    showToast(`Cleared ${dayMeals.length} meal${dayMeals.length === 1 ? '' : 's'} from ${day}.`);
+    showToast(`${dayMeals.length} ✓`);
   };
 
   const completedCount = useMemo(
@@ -246,7 +244,7 @@ export default function WeeklyPlannerPage() {
                 ? 'text-[var(--link-forest)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-charcoal)]'
             }`}
-            aria-label={`Mark ${meal.recipeName} completed`}
+            aria-label={`${t('common.confirm')} ${meal.recipeName}`}
           >
             <Check className="h-4 w-4" />
           </button>
@@ -254,8 +252,8 @@ export default function WeeklyPlannerPage() {
             type="button"
             onClick={() => handleDuplicateMeal(meal)}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
-            aria-label={`Duplicate ${meal.recipeName}`}
-            title="Duplicate meal"
+            aria-label={`${t('common.copy')} ${meal.recipeName}`}
+            title={t('common.copy')}
           >
             <Copy className="h-3.5 w-3.5" />
           </button>
@@ -263,7 +261,7 @@ export default function WeeklyPlannerPage() {
             type="button"
             onClick={() => removePlannedMeal(meal.id)}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--badge-danger-text)]"
-            aria-label={`Remove ${meal.recipeName}`}
+            aria-label={`${t('common.remove')} ${meal.recipeName}`}
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -276,12 +274,12 @@ export default function WeeklyPlannerPage() {
           onChange={(e) =>
             movePlannedMeal(meal.id, e.target.value as DayOfWeek, meal.slot)
           }
-          aria-label={`Move ${meal.recipeName} to another day`}
+          aria-label={`${t('planner.dayHeader')} - ${meal.recipeName}`}
           className="uf-select h-[36px] min-h-[36px] px-2 text-xs leading-[34px]"
         >
           {DAYS.map((d) => (
             <option key={d} value={d}>
-              {d.slice(0, 3)}
+              {t(`planner.day.${d}` as TranslationKey)}
             </option>
           ))}
         </select>
@@ -299,11 +297,11 @@ export default function WeeklyPlannerPage() {
                 videoId: savedVideo,
               });
             }}
-            aria-label={`Cook ${meal.recipeName}`}
+            aria-label={`${t('common.cook')} ${meal.recipeName}`}
             className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[var(--accent-turmeric)] px-3 text-xs font-semibold text-white hover:opacity-95"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Cook</span>
+            <span>{t('common.cook')}</span>
           </button>
         )}
       </div>
@@ -315,17 +313,16 @@ export default function WeeklyPlannerPage() {
       <AppNavbar />
 
       <main id="main" className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        {/* Notebook Page Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-6">
           <div>
             <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-              Weekly Meal Planner
+              {t('planner.title')}
             </h1>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Monday–Sunday kitchen notebook. Click + Add in any slot or drag meals between cells.
+              {t('planner.subtitle')}
               {mealPlan.length > 0 && (
                 <span className="ml-2 font-medium text-[var(--link-forest)]">
-                  · {completedCount}/{mealPlan.length} completed
+                  · {t('planner.completedCount', { done: completedCount, total: mealPlan.length })}
                 </span>
               )}
             </p>
@@ -336,13 +333,13 @@ export default function WeeklyPlannerPage() {
               onClick={handleAutoFillWeek}
               className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold text-[var(--link-forest)] hover:bg-[var(--bg-warm)]"
             >
-              Auto-fill week from pantry
+              {t('planner.autoFill')}
             </button>
             <Link
               href="/app"
               className="inline-flex min-h-[44px] items-center rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
             >
-              Generate new recipe
+              {t('planner.generateNew')}
             </Link>
           </div>
         </div>
@@ -355,12 +352,12 @@ export default function WeeklyPlannerPage() {
           <select
             value={selectedDay}
             onChange={(e) => setSelectedDay(e.target.value as DayOfWeek)}
-            aria-label="Day of week"
+            aria-label={t('planner.dayHeader')}
             className="uf-select text-xs sm:col-span-2"
           >
             {DAYS.map((d) => (
               <option key={d} value={d}>
-                {d}
+                {t(`planner.day.${d}` as TranslationKey)}
               </option>
             ))}
           </select>
@@ -368,12 +365,12 @@ export default function WeeklyPlannerPage() {
           <select
             value={selectedSlot}
             onChange={(e) => setSelectedSlot(e.target.value as MealSlotType)}
-            aria-label="Meal slot"
-            className="uf-select text-xs capitalize sm:col-span-2"
+            aria-label={t('results.planMeal')}
+            className="uf-select text-xs sm:col-span-2"
           >
             {SLOTS.map((s) => (
               <option key={s} value={s}>
-                {SLOT_LABELS[s]}
+                {t(`planner.slot.${s}` as TranslationKey)}
               </option>
             ))}
           </select>
@@ -382,10 +379,10 @@ export default function WeeklyPlannerPage() {
             ref={addSavedSelectRef}
             value={selectedSavedSig}
             onChange={(e) => setSelectedSavedSig(e.target.value)}
-            aria-label="Choose saved recipe"
+            aria-label={t('planner.pickSaved')}
             className="uf-select text-xs sm:col-span-4"
           >
-            <option value="">-- Pick a saved recipe --</option>
+            <option value="">{t('planner.pickSaved')}</option>
             {savedRecipes.map((r) => (
               <option key={r.id} value={r.signature}>
                 {r.candidate.name}
@@ -397,18 +394,18 @@ export default function WeeklyPlannerPage() {
             type="text"
             value={customMealName}
             onChange={(e) => setCustomMealName(e.target.value)}
-            placeholder="Or type a meal name..."
+            placeholder={t('planner.typeMealName')}
             disabled={Boolean(selectedSavedSig)}
             className="uf-input text-xs disabled:opacity-50 sm:col-span-3"
           />
 
           <button
             type="submit"
-            aria-label="Add meal"
+            aria-label={t('planner.addMeal')}
             className="uf-btn uf-btn-primary text-xs sm:col-span-1"
           >
             <Plus className="h-4 w-4" />
-            <span className="sm:hidden">Add meal</span>
+            <span className="sm:hidden">{t('planner.addMeal')}</span>
           </button>
         </form>
 
@@ -417,7 +414,7 @@ export default function WeeklyPlannerPage() {
           <section className="uf-panel-muted">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-[var(--text-charcoal)]">
-                Pantry Check for Planned Meals
+                {t('planner.pantryCheck')}
               </h2>
               {pantryGap.missing.length > 0 && (
                 <button
@@ -426,48 +423,48 @@ export default function WeeklyPlannerPage() {
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-4 py-2 text-xs font-semibold text-white"
                 >
                   <ShoppingCart className="h-3.5 w-3.5" />
-                  <span>Add missing ({pantryGap.missing.length}) to Shopping List</span>
+                  <span>{t('results.addMissingShopping', { count: pantryGap.missing.length })}</span>
                 </button>
               )}
             </div>
             <div className="mt-2 flex flex-wrap gap-6 text-xs">
               <div>
                 <span className="font-semibold text-[var(--link-forest)]">
-                  Ready in pantry:{' '}
+                  {t('planner.readyInPantry')}{' '}
                 </span>
                 <span className="text-[var(--text-muted)]">
                   {pantryGap.available.length > 0
                     ? pantryGap.available.join(', ')
-                    : 'None yet'}
+                    : t('planner.noneYet')}
                 </span>
               </div>
               <div>
                 <span className="font-semibold text-[var(--badge-warn-text)]">
-                  Need to buy:{' '}
+                  {t('planner.needToBuy')}{' '}
                 </span>
                 <span className="text-[var(--text-muted)]">
                   {pantryGap.missing.length > 0
                     ? pantryGap.missing
-                        .map((m) => `${m.name} (${m.quantity} ${m.unit})`)
+                        .map((m) => `${m.name} (${m.quantity} ${t(`unit.${m.unit}` as TranslationKey)})`)
                         .join(', ')
-                    : 'Nothing missing'}
+                    : t('planner.nothingMissing')}
                 </span>
               </div>
             </div>
           </section>
         )}
 
-        {/* Desktop: Weekly Kitchen Notebook Table */}
+        {/* Desktop Table */}
         <div className="uf-panel hidden overflow-x-auto md:block">
           <table className="w-full border-separate border-spacing-0 text-left">
             <thead>
               <tr className="text-xs uppercase tracking-wider text-[var(--text-muted)]">
                 <th scope="col" className="w-40 border-b border-[var(--border-subtle)] py-3 pr-4 font-semibold">
-                  Day
+                  {t('planner.dayHeader')}
                 </th>
                 {SLOTS.map((slot) => (
                   <th key={slot} scope="col" className="border-b border-[var(--border-subtle)] py-3 px-3 font-semibold">
-                    {SLOT_LABELS[slot]}
+                    {t(`planner.slot.${slot}` as TranslationKey)}
                   </th>
                 ))}
               </tr>
@@ -476,6 +473,7 @@ export default function WeeklyPlannerPage() {
               {DAYS.map((day) => {
                 const isToday = day === todayDay;
                 const hasOtherDayMeals = mealPlan.some((m) => m.day !== day);
+                const dayLabel = t(`planner.day.${day}` as TranslationKey);
                 return (
                   <tr key={day}>
                     <th
@@ -487,10 +485,10 @@ export default function WeeklyPlannerPage() {
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <span>{day}</span>
+                        <span>{dayLabel}</span>
                         {isToday && (
                           <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-[var(--badge-passed-bg)] text-[var(--link-forest)]">
-                            Today
+                            {t('common.today')}
                           </span>
                         )}
                       </div>
@@ -499,10 +497,10 @@ export default function WeeklyPlannerPage() {
                           type="button"
                           onClick={() => handleClearDay(day)}
                           className="mt-1 inline-flex min-h-[32px] items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:text-[var(--badge-danger-text)]"
-                          aria-label={`Clear all meals for ${day}`}
+                          aria-label={`${t('planner.clearDay')} ${dayLabel}`}
                         >
                           <Trash2 className="h-3 w-3" aria-hidden="true" />
-                          <span>Clear day</span>
+                          <span>{t('planner.clearDay')}</span>
                         </button>
                       )}
                       {hasOtherDayMeals && (
@@ -517,16 +515,16 @@ export default function WeeklyPlannerPage() {
                               const src = e.target.value as DayOfWeek;
                               if (src) handleCopyDay(day, src);
                             }}
-                            aria-label={`Copy meals from another day into ${day}`}
+                            aria-label={`${t('planner.copyFrom')} ${dayLabel}`}
                             className="h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2 py-2 text-xs font-normal text-[var(--text-muted)]"
                           >
-                            <option value="">Copy from…</option>
+                            <option value="">{t('planner.copyFrom')}</option>
                             {DAYS.filter(
                               (d) =>
                                 d !== day && mealPlan.some((m) => m.day === d)
                             ).map((d) => (
                               <option key={d} value={d}>
-                                {d.slice(0, 3)}
+                                {t(`planner.day.${d}` as TranslationKey)}
                               </option>
                             ))}
                           </select>
@@ -577,7 +575,7 @@ export default function WeeklyPlannerPage() {
                             className="mt-1 inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--link-forest)]"
                           >
                             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Add</span>
+                            <span>{t('common.add')}</span>
                           </button>
                         </td>
                       );
@@ -589,12 +587,13 @@ export default function WeeklyPlannerPage() {
           </table>
         </div>
 
-        {/* Mobile: Stacked Days (Today highlighted as card and open by default) */}
+        {/* Mobile: Stacked Days */}
         <div className="border-t border-b border-[var(--border-subtle)] py-1 md:hidden">
           {DAYS.map((day) => {
             const isToday = day === todayDay;
             const isOpen = Boolean(openMobileDays[day]);
             const dayMeals = mealPlan.filter((m) => m.day === day);
+            const dayLabel = t(`planner.day.${day}` as TranslationKey);
             return (
               <section
                 key={day}
@@ -618,10 +617,10 @@ export default function WeeklyPlannerPage() {
                     ) : (
                       <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
                     )}
-                    <span>{day}</span>
+                    <span>{dayLabel}</span>
                     {isToday && (
                       <span className="rounded bg-[var(--badge-passed-bg)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--link-forest)]">
-                        Today
+                        {t('common.today')}
                       </span>
                     )}
                   </span>
@@ -643,7 +642,7 @@ export default function WeeklyPlannerPage() {
                         >
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                              {SLOT_LABELS[slot]}
+                              {t(`planner.slot.${slot}` as TranslationKey)}
                             </span>
                             <button
                               type="button"
@@ -651,7 +650,7 @@ export default function WeeklyPlannerPage() {
                               className="inline-flex min-h-[44px] items-center gap-1 px-2 text-xs font-medium text-[var(--link-forest)]"
                             >
                               <Plus className="h-3.5 w-3.5" />
-                              <span>Add</span>
+                              <span>{t('common.add')}</span>
                             </button>
                           </div>
                           {slotMeals.length > 0 && (

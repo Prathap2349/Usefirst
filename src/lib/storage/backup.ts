@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { normalizeUiLanguage } from '@/lib/i18n';
 import {
+  ACTIVITY_TYPES,
   ActivityRecord,
   CookingPreferences,
   HistoryRecord,
@@ -9,6 +11,7 @@ import {
   SavedRecipeRecord,
   ShoppingListItem,
   ThemeMode,
+  UiLanguage,
   UserBackupPayload,
 } from '@/lib/types';
 import {
@@ -150,19 +153,14 @@ const PlannedMealSchema = z.object({
 
 const ActivityRecordSchema = z.object({
   id: z.string().min(1).max(120),
-  type: z.enum([
-    'recipe_generated',
-    'recipe_saved',
-    'recipe_cooked',
-    'pantry_updated',
-    'meal_planned',
-    'shopping_updated',
-    'data_exported',
-  ]),
+  // `type` is checked separately below so an activity type written by a newer
+  // build can be dropped instead of failing the whole restore. Every other
+  // field is still strictly validated, so hostile or oversized rows are
+  // rejected exactly as before.
+  type: z.string().min(1).max(60),
   label: z.string().min(1).max(240),
   timestamp: z.string().max(40),
 });
-
 void VideoAttachmentSchema;
 
 const BackupSchema = z.object({
@@ -174,9 +172,20 @@ const BackupSchema = z.object({
   history: z.array(HistoryRecordSchema).max(300),
   shoppingList: z.array(ShoppingListItemSchema).max(200).optional().default([]),
   mealPlan: z.array(PlannedMealSchema).max(200).optional().default([]),
-  activityLog: z.array(ActivityRecordSchema).max(300).optional().default([]),
+  activityLog: z
+    .array(ActivityRecordSchema)
+    .max(300)
+    .optional()
+    .default([])
+    .transform((rows) =>
+      rows.filter((row): row is ActivityRecord =>
+        (ACTIVITY_TYPES as readonly string[]).includes(row.type)
+      )
+    ),
   themeMode: z.enum(['light', 'dark', 'system']).optional().default('system'),
+  uiLanguage: z.string().max(16).optional(),
 });
+
 
 export function buildBackupPayload(params: {
   pantry: PantryItem[];
@@ -187,6 +196,7 @@ export function buildBackupPayload(params: {
   mealPlan?: PlannedMeal[];
   activityLog: ActivityRecord[];
   themeMode: ThemeMode;
+  uiLanguage?: UiLanguage;
 }): UserBackupPayload {
   return {
     schemaVersion: 1,
@@ -199,6 +209,7 @@ export function buildBackupPayload(params: {
     mealPlan: params.mealPlan ?? [],
     activityLog: params.activityLog,
     themeMode: params.themeMode,
+    uiLanguage: normalizeUiLanguage(params.uiLanguage),
   };
 }
 
@@ -222,6 +233,7 @@ export function parseAndValidateBackup(rawJson: string):
 
   const data = checked.data as unknown as UserBackupPayload;
   data.savedRecipes = sanitizeSavedRecipes(data.savedRecipes);
+  data.uiLanguage = normalizeUiLanguage(data.uiLanguage);
 
   return {
     ok: true,

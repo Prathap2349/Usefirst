@@ -106,6 +106,8 @@ export async function POST(request: NextRequest) {
       pantry: parsed.data.pantry,
       preferences: parsed.data.preferences,
       freeTextRequest: parsed.data.freeTextRequest,
+      uiLanguage:
+        parsed.data.uiLanguage ?? parsed.data.preferences.uiLanguage ?? 'en',
       recentRecipeNames: parsed.data.recentRecipeNames,
       ratedRecipes: parsed.data.ratedRecipes,
       lane: parsed.data.lane,

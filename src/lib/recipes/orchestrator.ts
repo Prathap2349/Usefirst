@@ -1,3 +1,5 @@
+import { normalizeUiLanguage } from '@/lib/i18n/languages';
+import { UiLanguage } from '@/lib/i18n/types';
 import {
   AiProviderName,
   generateAiCandidates,
@@ -41,6 +43,7 @@ export type GeminiGeneratorFn = (params: {
   acceptedNames?: string[];
   recentRecipeNames?: string[];
   intent?: RequestIntent;
+  uiLanguage?: UiLanguage;
   deadlineMs?: number;
   preferredProvider?: AiProviderName;
 }) => Promise<GeminiGenerationResult & { provider?: AiProviderName }>;
@@ -54,6 +57,7 @@ export async function orchestrateRecipeGeneration(params: {
   pantry: PantryItem[];
   preferences: CookingPreferences;
   freeTextRequest: string;
+  uiLanguage?: UiLanguage;
   recentRecipeNames?: string[];
   ratedRecipes?: RatedRecipeHint[];
   lane?: 'all' | 'requested' | 'pantry';
@@ -65,6 +69,7 @@ export async function orchestrateRecipeGeneration(params: {
     pantry: rawPantry,
     preferences,
     freeTextRequest,
+    uiLanguage,
     recentRecipeNames = [],
     ratedRecipes = [],
     lane = 'all',
@@ -72,6 +77,9 @@ export async function orchestrateRecipeGeneration(params: {
     requestedDishGenerator,
     aiConfigured = isAnyAiConfigured(),
   } = params;
+  const resolvedLanguage = normalizeUiLanguage(
+    uiLanguage ?? preferences.uiLanguage
+  );
 
   const deadlineMs = Date.now() + TOTAL_GENERATE_BUDGET_MS;
   const { items: pantry } = normalizePantry(rawPantry);
@@ -97,6 +105,7 @@ export async function orchestrateRecipeGeneration(params: {
       freeTextRequest,
       pantry,
       preferences,
+      uiLanguage: resolvedLanguage,
       rawGenerator: requestedDishGenerator,
       aiConfigured,
     });
@@ -158,6 +167,7 @@ export async function orchestrateRecipeGeneration(params: {
         freeTextRequest,
         pantry,
         preferences,
+        uiLanguage: resolvedLanguage,
         rawGenerator: requestedDishGenerator,
         aiConfigured,
       })
@@ -200,6 +210,7 @@ export async function orchestrateRecipeGeneration(params: {
             : undefined,
         recentRecipeNames,
         intent,
+        uiLanguage: resolvedLanguage,
         deadlineMs,
         preferredProvider: activeProvider,
       });

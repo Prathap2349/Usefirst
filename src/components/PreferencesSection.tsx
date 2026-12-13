@@ -12,11 +12,13 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { useAppStore } from '@/components/AppStoreProvider';
 import { MasalaBoxEditor } from '@/components/MasalaBoxEditor';
 import { DEFAULT_MASALA_BOX_IDS } from '@/lib/storage/defaults';
+import type { TranslationKey } from '@/lib/i18n/types';
 import {
   ALLERGEN_LABELS,
-  INGREDIENT_BY_ID,
+  getLocalizedIngredientName,
   searchIngredients,
   SUPPORTED_EQUIPMENT,
 } from '@/lib/ingredients/dictionary';
@@ -33,35 +35,35 @@ interface PreferencesSectionProps {
   onChange: (next: CookingPreferences) => void;
 }
 
-const DIET_OPTIONS: {
-  value: DietPreference;
-  label: string;
-  desc: string;
-}[] = [
-  {
-    value: 'vegetarian',
-    label: 'Vegetarian',
-    desc: 'Excludes meat, fish, and eggs.',
-  },
-  {
-    value: 'egg',
-    label: 'Egg',
-    desc: 'Allows eggs; excludes meat and fish.',
-  },
-  {
-    value: 'non_vegetarian',
-    label: 'Non-vegetarian',
-    desc: 'Allows meat, fish, and eggs unless excluded.',
-  },
-];
-
 const ALLERGEN_KEYS = Object.keys(ALLERGEN_LABELS) as AllergenTag[];
 
 export function PreferencesSection({
   preferences,
   onChange,
 }: PreferencesSectionProps) {
+  const { uiLanguage, t } = useAppStore();
   const [avoidQuery, setAvoidQuery] = useState('');
+  const DIET_OPTIONS: {
+    value: DietPreference;
+    label: string;
+    desc: string;
+  }[] = [
+    {
+      value: 'vegetarian',
+      label: t('prefs.diet.vegetarian'),
+      desc: t('prefs.diet.vegetarianDesc'),
+    },
+    {
+      value: 'egg',
+      label: t('prefs.diet.egg'),
+      desc: t('prefs.diet.eggDesc'),
+    },
+    {
+      value: 'non_vegetarian',
+      label: t('prefs.diet.non_vegetarian'),
+      desc: t('prefs.diet.non_vegetarianDesc'),
+    },
+  ];
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   const avoidMatches = useMemo(() => {
     if (!avoidQuery.trim()) return [];
@@ -131,17 +133,17 @@ export function PreferencesSection({
         id="preferences-heading"
         className="text-lg font-semibold text-[var(--text-charcoal)]"
       >
-        2. Cooking preferences &amp; restrictions
+        {t('prefs.heading')}
       </h2>
       <p className="mt-1 text-xs text-[var(--text-muted)]">
-        Enforced strictly by our backend engine. Free-text prompts cannot override these rules.
+        {t('prefs.subtitle')}
       </p>
 
       <div className="mt-6 space-y-6">
         {/* Diet */}
         <div>
           <span className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Diet preference
+            {t('prefs.dietLabel')}
           </span>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
             {DIET_OPTIONS.map((opt) => {
@@ -151,7 +153,7 @@ export function PreferencesSection({
                   key={opt.value}
                   type="button"
                   onClick={() => onChange({ ...preferences, diet: opt.value })}
-                  className={`rounded-[10px] border p-3 text-left transition ${
+                  className={`min-h-[44px] rounded-[10px] border p-3 text-left transition ${
                     active
                       ? 'border-[var(--primary-forest)] bg-[var(--sage-soft)] ring-1 ring-[var(--primary-forest)]'
                       : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:bg-[var(--bg-warm)]'
@@ -174,7 +176,7 @@ export function PreferencesSection({
           <div className="flex items-center gap-1.5">
             <ShieldAlert className="h-3.5 w-3.5 text-[var(--badge-danger-text)]" aria-hidden="true" />
             <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              Allergies to exclude
+              {t('prefs.allergiesLabel')}
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -186,13 +188,13 @@ export function PreferencesSection({
                   type="button"
                   onClick={() => toggleAllergy(tag)}
                   aria-pressed={active}
-                  className={`min-h-[36px] rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`min-h-[44px] rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                     active
                       ? 'border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] text-[var(--badge-danger-text)]'
                       : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                   }`}
                 >
-                  {ALLERGEN_LABELS[tag]}
+                  {t(`prefs.allergen.${tag}` as TranslationKey)}
                 </button>
               );
             })}
@@ -205,51 +207,54 @@ export function PreferencesSection({
             htmlFor="avoid-ingredients-input"
             className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]"
           >
-            Avoid specific ingredients (optional)
+            {t('prefs.avoidLabel')}
           </label>
           <input
             id="avoid-ingredients-input"
             type="text"
             value={avoidQuery}
             onChange={(e) => setAvoidQuery(e.target.value)}
-            placeholder="Type an ingredient to exclude (e.g. Brinjal, Garlic)..."
+            placeholder={t('prefs.avoidPlaceholder')}
             className="uf-input mt-2 w-full placeholder:text-[var(--text-muted)] focus:outline-none"
           />
 
           {avoidMatches.length > 0 && (
             <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] shadow-lg">
-              {avoidMatches.slice(0, 6).map((ing) => (
-                <li key={ing.id}>
-                  <button
-                    type="button"
-                    onClick={() => addExcluded(ing.id)}
-                    className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-[var(--bg-warm)]"
-                  >
-                    <span className="font-medium text-[var(--text-charcoal)]">
-                      {ing.name} ({ing.nameTa})
-                    </span>
-                    <span className="text-[var(--text-muted)]">Exclude</span>
-                  </button>
-                </li>
-              ))}
+              {avoidMatches.slice(0, 6).map((ing) => {
+                const localName = getLocalizedIngredientName(ing, uiLanguage);
+                return (
+                  <li key={ing.id}>
+                    <button
+                      type="button"
+                      onClick={() => addExcluded(ing.id)}
+                      className="flex min-h-[44px] w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-[var(--bg-warm)]"
+                    >
+                      <span className="font-medium text-[var(--text-charcoal)]">
+                        {localName} {localName !== ing.name ? `(${ing.name})` : ''}
+                      </span>
+                      <span className="text-[var(--text-muted)]">{t('prefs.exclude')}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
           {preferences.excludedIngredientIds.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {preferences.excludedIngredientIds.map((id) => {
-                const info = INGREDIENT_BY_ID.get(id);
+                const displayName = getLocalizedIngredientName(id, uiLanguage);
                 return (
                   <span
                     key={id}
                     className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-warm)] px-2.5 py-1 text-xs font-medium text-[var(--text-charcoal)]"
                   >
-                    <span>{info?.name ?? id}</span>
+                    <span>{displayName}</span>
                     <button
                       type="button"
                       onClick={() => removeExcluded(id)}
-                      className="rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--badge-danger-text)]"
-                      aria-label={`Remove excluded ingredient ${info?.name ?? id}`}
+                      className="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--badge-danger-text)]"
+                      aria-label={`${t('common.remove')} ${displayName}`}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -269,10 +274,10 @@ export function PreferencesSection({
                 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]"
               >
                 <Clock className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
-                <span>Max cooking time</span>
+                <span>{t('prefs.maxTime')}</span>
               </label>
               <span className="text-sm font-semibold text-[var(--primary-forest)]">
-                {preferences.maxCookingMinutes} min
+                {t('common.minutes', { count: preferences.maxCookingMinutes })}
               </span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -283,13 +288,13 @@ export function PreferencesSection({
                   onClick={() =>
                     onChange({ ...preferences, maxCookingMinutes: m })
                   }
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`min-h-[36px] rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                     preferences.maxCookingMinutes === m
                       ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-muted)]'
                   }`}
                 >
-                  {m} min
+                  {t('common.minutes', { count: m })}
                 </button>
               ))}
             </div>
@@ -309,16 +314,16 @@ export function PreferencesSection({
               className="mt-2.5 w-full accent-[var(--primary-forest)]"
             />
             <div className="mt-1 flex justify-between text-[11px] text-[var(--text-muted)]">
-              <span>10 min</span>
-              <span>45 min</span>
-              <span>90 min</span>
+              <span>{t('common.minutes', { count: 10 })}</span>
+              <span>{t('common.minutes', { count: 45 })}</span>
+              <span>{t('common.minutes', { count: 90 })}</span>
             </div>
           </div>
 
           <div>
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
               <Flame className="h-3.5 w-3.5 text-[var(--accent-turmeric)]" aria-hidden="true" />
-              <span>Available burners</span>
+              <span>{t('prefs.burners')}</span>
             </div>
             <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {[1, 2, 3, 4].map((count) => {
@@ -330,13 +335,15 @@ export function PreferencesSection({
                     onClick={() =>
                       onChange({ ...preferences, availableBurners: count })
                     }
-                    className={`whitespace-nowrap rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
+                    className={`min-h-[44px] whitespace-nowrap rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
                       active
                         ? 'border-[var(--primary-forest)] bg-[var(--primary-forest)] text-white'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                     }`}
                   >
-                    {count} {count === 1 ? 'burner' : 'burners'}
+                    {count === 1
+                      ? t('prefs.burnerCount', { count })
+                      : t('prefs.burnersCount', { count })}
                   </button>
                 );
               })}
@@ -348,7 +355,7 @@ export function PreferencesSection({
         <div>
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
             <Users className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
-            <span>Family meal size (display scale)</span>
+            <span>{t('prefs.familySize')}</span>
           </div>
           <div className="mt-2.5 grid grid-cols-4 gap-2">
             {[1, 2, 4, 6].map((srv) => {
@@ -361,19 +368,21 @@ export function PreferencesSection({
                   onClick={() =>
                     onChange({ ...preferences, defaultServings: srv })
                   }
-                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                  className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-medium transition ${
                     active
                       ? 'border-[var(--primary-forest)] bg-[var(--primary-forest)] text-white'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                   }`}
                 >
-                  {srv} {srv === 1 ? 'serving' : 'servings'}
+                  {srv === 1
+                    ? t('prefs.servingOne', { count: srv })
+                    : t('prefs.servingMany', { count: srv })}
                 </button>
               );
             })}
           </div>
           <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
-            Recipes are checked at 2 servings and scaled to your family size in details and Cooking Mode.
+            {t('prefs.familySizeNote')}
           </p>
         </div>
 
@@ -384,7 +393,7 @@ export function PreferencesSection({
               htmlFor="meal-category-select"
               className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]"
             >
-              Meal category
+              {t('prefs.mealCategory')}
             </label>
             <select
               id="meal-category-select"
@@ -397,14 +406,14 @@ export function PreferencesSection({
                     | undefined,
                 })
               }
-              className="mt-2 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs text-[var(--text-charcoal)]"
+              className="mt-2 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs text-[var(--text-charcoal)]"
             >
-              <option value="">Any meal</option>
-              <option value="breakfast">Breakfast</option>
-              <option value="lunch">Lunch</option>
-              <option value="dinner">Dinner</option>
-              <option value="snacks">Snacks</option>
-              <option value="desserts">Desserts</option>
+              <option value="">{t('prefs.mealAny')}</option>
+              <option value="breakfast">{t('prefs.mealBreakfast')}</option>
+              <option value="lunch">{t('prefs.mealLunch')}</option>
+              <option value="dinner">{t('prefs.mealDinner')}</option>
+              <option value="snacks">{t('prefs.mealSnacks')}</option>
+              <option value="desserts">{t('prefs.mealDesserts')}</option>
             </select>
           </div>
 
@@ -413,7 +422,7 @@ export function PreferencesSection({
               htmlFor="cuisine-style-select"
               className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]"
             >
-              Cuisine preference
+              {t('prefs.cuisine')}
             </label>
             <select
               id="cuisine-style-select"
@@ -424,12 +433,12 @@ export function PreferencesSection({
                   cuisine: e.target.value as CuisinePreference,
                 })
               }
-              className="mt-2 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs text-[var(--text-charcoal)]"
+              className="mt-2 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs text-[var(--text-charcoal)]"
             >
-              <option value="general_indian">General Indian</option>
-              <option value="south_indian">South Indian</option>
-              <option value="tamil_home">Tamil-style home cooking</option>
-              <option value="north_indian">North Indian</option>
+              <option value="general_indian">{t('prefs.cuisineGeneral')}</option>
+              <option value="south_indian">{t('prefs.cuisineSouth')}</option>
+              <option value="tamil_home">{t('prefs.cuisineTamil')}</option>
+              <option value="north_indian">{t('prefs.cuisineNorth')}</option>
             </select>
           </div>
         </div>
@@ -449,10 +458,10 @@ export function PreferencesSection({
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               )}
               <Utensils className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
-              <span>Available equipment</span>
+              <span>{t('prefs.equipment')}</span>
             </span>
             <span className="text-xs font-medium text-[var(--link-forest)]">
-              {selectedEquipment.length} selected
+              {t('prefs.selectedCount', { count: selectedEquipment.length })}
             </span>
           </button>
           {equipmentOpen && (
@@ -488,16 +497,16 @@ export function PreferencesSection({
               onChange={(e) =>
                 onChange({ ...preferences, assumeStaples: e.target.checked })
               }
-              className="mt-0.5 h-4 w-4 rounded border-[var(--border-subtle)] accent-[var(--primary-forest)]"
+              className="mt-0.5 h-5 w-5 rounded border-[var(--border-subtle)] accent-[var(--primary-forest)]"
             />
             <div>
               <span className="text-sm font-medium text-[var(--text-charcoal)]">
-                I have basic staples: salt, oil and water.
+                {t('prefs.staplesLabel')}
               </span>
               <p className="mt-1 flex items-start gap-1.5 text-xs text-[var(--text-muted)]">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary-forest)]" aria-hidden="true" />
                 <span>
-                  When enabled, these are assumed within allowances (cooking oil up to 30 ml, salt up to 10 g, water up to 500 ml) rather than present in your entered pantry.
+                  {t('prefs.staplesDesc')}
                 </span>
               </p>
             </div>

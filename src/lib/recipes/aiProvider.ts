@@ -1,3 +1,4 @@
+import { UiLanguage } from '@/lib/i18n/types';
 import {
   buildPrompt,
   callGeminiJsonWithFailover,
@@ -158,6 +159,7 @@ export async function generateAiCandidates(params: {
   acceptedNames?: string[];
   recentRecipeNames?: string[];
   intent?: RequestIntent;
+  uiLanguage?: UiLanguage;
   deadlineMs?: number;
   preferredProvider?: AiProviderName;
   geminiGenerator?: typeof generateGeminiCandidates;
@@ -207,6 +209,7 @@ export async function generateAiCandidates(params: {
         acceptedNames: params.acceptedNames,
         recentRecipeNames: params.recentRecipeNames,
         intent: params.intent,
+        uiLanguage: params.uiLanguage,
         deadlineMs:
           params.deadlineMs !== undefined && hasGroqBackup
             ? params.deadlineMs - 6_000
@@ -222,6 +225,7 @@ export async function generateAiCandidates(params: {
         acceptedNames: params.acceptedNames,
         recentRecipeNames: params.recentRecipeNames,
         intent: params.intent,
+        uiLanguage: params.uiLanguage,
       });
       const rawGroq = await runGroq({
         prompt,

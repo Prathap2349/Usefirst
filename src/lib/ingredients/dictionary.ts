@@ -1,3 +1,8 @@
+import { UiLanguage } from '@/lib/i18n';
+import {
+  getLocalizedIngredientName as getLocalizedIngredientNameBase,
+  MULTILINGUAL_INGREDIENTS,
+} from '@/lib/ingredients/multilingual';
 import { AllergenTag, CanonicalIngredient } from '@/lib/types';
 
 export const SUPPORTED_UNITS = ['piece', 'g', 'ml'] as const;
@@ -1165,6 +1170,38 @@ for (const item of CANONICAL_INGREDIENTS) {
   for (const alias of item.aliases) {
     ALIAS_TO_ID.set(alias.toLowerCase().trim(), item.id);
   }
+  const multi = MULTILINGUAL_INGREDIENTS[item.id];
+  if (multi) {
+    ALIAS_TO_ID.set(multi.hi.toLowerCase().trim(), item.id);
+    ALIAS_TO_ID.set(multi.te.toLowerCase().trim(), item.id);
+    ALIAS_TO_ID.set(multi.ml.toLowerCase().trim(), item.id);
+    ALIAS_TO_ID.set(multi.kn.toLowerCase().trim(), item.id);
+    for (const alias of multi.aliases) {
+      ALIAS_TO_ID.set(alias.toLowerCase().trim(), item.id);
+    }
+  }
+}
+
+export function getLocalizedIngredientName(
+  ingredient: Pick<CanonicalIngredient, 'id' | 'name' | 'nameTa'> | string,
+  lang: UiLanguage
+): string {
+  return getLocalizedIngredientNameBase(ingredient, lang, INGREDIENT_BY_ID);
+}
+
+/**
+ * Human-readable label for an ingredient id that is NOT in the canonical
+ * dictionary, for example a custom item added from a photo scan and stored as
+ * `kashmiri_chilli`. Canonical ids must never be passed through this; use
+ * getLocalizedIngredientName for those.
+ */
+export function formatUnknownIngredientName(id: string): string {
+  const cleaned = id.replace(/[_-]+/g, ' ').trim();
+  if (!cleaned) return id;
+  return cleaned
+    .split(' ')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
 }
 
 function normalizeTextKey(raw: string): string {
@@ -1226,11 +1263,21 @@ export function searchIngredients(query: string): {
   const substring: CanonicalIngredient[] = [];
 
   for (const item of CANONICAL_INGREDIENTS) {
+    const multi = MULTILINGUAL_INGREDIENTS[item.id];
     const haystacks = [
       item.id.toLowerCase(),
       item.name.toLowerCase(),
       item.nameTa.toLowerCase(),
       ...item.aliases.map((a) => a.toLowerCase()),
+      ...(multi
+        ? [
+            multi.hi.toLowerCase(),
+            multi.te.toLowerCase(),
+            multi.ml.toLowerCase(),
+            multi.kn.toLowerCase(),
+            ...multi.aliases.map((a) => a.toLowerCase()),
+          ]
+        : []),
     ];
 
     if (haystacks.some((h) => h === key)) {

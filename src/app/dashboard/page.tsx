@@ -18,32 +18,29 @@ import {
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { KitchenAssistantDrawer } from '@/components/KitchenAssistantDrawer';
-import { INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
+import {
+  getLocalizedIngredientName,
+  INGREDIENT_BY_ID,
+} from '@/lib/ingredients/dictionary';
 import {
   formatExpiryCountdown,
   getDaysUntilExpiry,
   getExpiringSoonItems,
 } from '@/lib/pantry/expiry';
+import { TranslationKey } from '@/lib/i18n/types';
 
-function getGreeting(): string {
+function getGreetingKey(): TranslationKey {
   const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+  if (hour < 12) return 'dash.goodMorning';
+  if (hour < 17) return 'dash.goodAfternoon';
+  return 'dash.goodEvening';
 }
-
-const QUICK_COOK_PROMPTS = [
-  { label: 'Quick Breakfast', query: 'Quick Breakfast' },
-  { label: 'Lunch Ideas', query: 'Lunch Ideas' },
-  { label: 'Dinner Ideas', query: 'Dinner Ideas' },
-  { label: 'Snacks', query: 'Snacks' },
-  { label: 'Under 20 mins', query: 'Suggest a quick Indian dish under 20 minutes' },
-  { label: 'Use Today items', query: 'Use My Today Ingredients' },
-];
 
 export default function DashboardPage() {
   const router = useRouter();
   const {
+    uiLanguage,
+    t,
     hydrated,
     isOnline,
     pantry,
@@ -56,7 +53,16 @@ export default function DashboardPage() {
 
   const [cookQuery, setCookQuery] = useState('');
 
-  const greeting = hydrated ? getGreeting() : 'Welcome to your kitchen';
+  const quickPrompts = [
+    { label: t('cook.chip.quickBreakfast'), query: 'Quick Breakfast' },
+    { label: t('cook.chip.lunchIdeas'), query: 'Lunch Ideas' },
+    { label: t('cook.chip.dinnerIdeas'), query: 'Dinner Ideas' },
+    { label: t('cook.chip.snacks'), query: 'Snacks' },
+    { label: t('dash.under20'), query: 'Suggest a quick Indian dish under 20 minutes' },
+    { label: t('dash.useTodayItems'), query: 'Use My Today Ingredients' },
+  ];
+
+  const greeting = hydrated ? t(getGreetingKey()) : t('dash.welcomeKitchen');
   const todayItems = pantry.filter((i) => i.priority === 'Today');
   const soonItems = pantry.filter((i) => i.priority === 'Soon');
   const normalItems = pantry.filter((i) => i.priority === 'Normal');
@@ -75,13 +81,19 @@ export default function DashboardPage() {
     const urgent = [...todayItems, ...soonItems].slice(0, 3);
     if (urgent.length === 0) return null;
     const names = urgent
+      .map((item) => {
+        const info = INGREDIENT_BY_ID.get(item.ingredientId);
+        return info ? getLocalizedIngredientName(info, uiLanguage) : item.ingredientId;
+      })
+      .join(', ');
+    const englishNames = urgent
       .map((item) => INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId)
       .join(', ');
     return {
       names,
-      query: `Cook a practical Indian dish using ${names}`,
+      query: `Cook a practical Indian dish using ${englishNames}`,
     };
-  }, [soonItems, todayItems]);
+  }, [soonItems, todayItems, uiLanguage]);
 
   const isBrandNew =
     hydrated &&
@@ -111,11 +123,11 @@ export default function DashboardPage() {
             role="status"
             className="rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-4 py-3 text-xs font-medium text-[var(--badge-warn-text)]"
           >
-            You&apos;re offline — changes are saved on this device.
+            {t('common.offlineBanner')}
           </div>
         )}
 
-        {/* Personalized Welcome + Prominent "What can I cook today?" Search */}
+        {/* Personalized Welcome + Search */}
         <section className="border-b border-[var(--border-subtle)] pb-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -123,7 +135,7 @@ export default function DashboardPage() {
                 {greeting}
               </h1>
               <p className="mt-1 text-sm text-[var(--text-muted)]">
-                What would you like to cook today? Search a dish or start from your pantry.
+                {t('dash.subtitle')}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -132,7 +144,7 @@ export default function DashboardPage() {
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Add ingredients</span>
+                <span>{t('dash.addIngredients')}</span>
               </Link>
               <KitchenAssistantDrawer
                 onUseQuery={(q) => router.push(`/app?q=${encodeURIComponent(q)}`)}
@@ -142,7 +154,7 @@ export default function DashboardPage() {
 
           <form onSubmit={handleCookSearch} className="mt-5 flex flex-col gap-2.5 sm:flex-row">
             <label htmlFor="dashboard-cook-search" className="sr-only">
-              What can I cook today?
+              {t('dash.findRecipes')}
             </label>
             <div className="relative flex-1">
               <Search
@@ -154,7 +166,7 @@ export default function DashboardPage() {
                 type="text"
                 value={cookQuery}
                 onChange={(e) => setCookQuery(e.target.value)}
-                placeholder="Type a dish (e.g. Tomato Rice, Paneer Bhurji, Rasam) or leave blank..."
+                placeholder={t('dash.searchPlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] pl-10 pr-4 text-sm text-[var(--text-charcoal)] placeholder:text-[var(--text-muted)]"
               />
             </div>
@@ -163,16 +175,15 @@ export default function DashboardPage() {
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--primary-forest)] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--primary-forest-dark)]"
             >
               <ChefHat className="h-4 w-4" aria-hidden="true" />
-              <span>Find recipes</span>
+              <span>{t('dash.findRecipes')}</span>
             </button>
           </form>
 
-          {/* Today's Quick Meal Suggestions */}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-medium text-[var(--text-muted)]">
-              Quick ideas:
+              {t('dash.quickIdeas')}
             </span>
-            {QUICK_COOK_PROMPTS.map((item) => (
+            {quickPrompts.map((item) => (
               <Link
                 key={item.label}
                 href={`/app?q=${encodeURIComponent(item.query)}`}
@@ -190,85 +201,95 @@ export default function DashboardPage() {
               <ChefHat className="h-6 w-6" aria-hidden="true" />
             </div>
             <h2 className="font-editorial mt-4 text-2xl text-[var(--text-charcoal)]">
-              Welcome to your UseFirst kitchen
+              {t('dash.emptyTitle')}
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-[var(--text-muted)]">
-              Your pantry, meal plan, and history are empty. Add a few ingredients to get started — no account required.
+              {t('dash.emptyBody')}
             </p>
             <Link
               href="/app"
               className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--primary-forest)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[var(--primary-forest-dark)]"
             >
-              <span>Open Kitchen Workspace</span>
+              <span>{t('dash.openWorkspace')}</span>
             </Link>
           </section>
         ) : (
           <>
-            {/* Large "Use first" Card */}
             {urgentSuggestionPrompt && (
               <section className="uf-card flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-turmeric)]">
-                    Use first
+                    {t('dash.useFirstLabel')}
                   </p>
                   <p className="font-editorial mt-1 text-xl text-[var(--text-charcoal)] sm:text-2xl">
-                    Cook with {urgentSuggestionPrompt.names} today
+                    {t('dash.cookWithToday', { names: urgentSuggestionPrompt.names })}
                   </p>
                 </div>
                 <Link
                   href={`/app?q=${encodeURIComponent(urgentSuggestionPrompt.query)}`}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[var(--accent-turmeric)] px-5 py-2.5 text-xs font-semibold text-white transition hover:opacity-95"
                 >
-                  <span>Suggest recipes</span>
+                  <span>{t('dash.suggestRecipes')}</span>
                 </Link>
               </section>
             )}
 
-            {/* Editorial Overview Strip (no KPI card boxes) */}
             <section className="stat-strip">
               <Link href="/app#pantry-section" className="group">
-                <span className="text-xs text-[var(--text-muted)] group-hover:underline">Pantry items</span>
+                <span className="text-xs text-[var(--text-muted)] group-hover:underline">
+                  {t('dash.pantryItems')}
+                </span>
                 <p className="mt-0.5 text-2xl font-bold">{pantry.length}</p>
               </Link>
               <Link href="/app?q=Use+My+Today+Ingredients" className="group">
-                <span className="text-xs text-[var(--badge-danger-text)] group-hover:underline">Marked Today</span>
+                <span className="text-xs text-[var(--badge-danger-text)] group-hover:underline">
+                  {t('dash.markedToday')}
+                </span>
                 <p className="mt-0.5 text-2xl font-bold">{todayItems.length}</p>
               </Link>
               <div>
-                <span className="text-xs text-[var(--badge-warn-text)]">Marked Soon</span>
+                <span className="text-xs text-[var(--badge-warn-text)]">
+                  {t('dash.markedSoon')}
+                </span>
                 <p className="mt-0.5 text-2xl font-bold">{soonItems.length}</p>
               </div>
               <Link href="/planner" className="group">
-                <span className="text-xs text-[var(--text-muted)] group-hover:underline">Planned meals</span>
+                <span className="text-xs text-[var(--text-muted)] group-hover:underline">
+                  {t('dash.plannedMeals')}
+                </span>
                 <p className="mt-0.5 text-2xl font-bold">{mealPlan.length}</p>
               </Link>
               <Link href="/shopping" className="group">
-                <span className="text-xs text-[var(--text-muted)] group-hover:underline">Shopping items</span>
+                <span className="text-xs text-[var(--text-muted)] group-hover:underline">
+                  {t('dash.shoppingItems')}
+                </span>
                 <p className="mt-0.5 text-2xl font-bold">{unpurchasedCount}</p>
               </Link>
             </section>
 
-            {/* Pantry Expiry Alerts */}
             {pastDateItems.length > 0 && (
               <section
-                aria-label="Past-date pantry items"
+                aria-label={t('dash.pastDateTitle', { count: pastDateItems.length })}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-5 py-4 text-xs text-[var(--badge-danger-text)]"
               >
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <div>
                     <p className="font-semibold">
-                      Past entered date ({pastDateItems.length} item{pastDateItems.length === 1 ? '' : 's'})
+                      {t('dash.pastDateTitle', { count: pastDateItems.length })}
                     </p>
                     <p className="mt-0.5">
                       {pastDateItems
                         .slice(0, 4)
-                        .map(
-                          ({ item, daysLeft }) =>
-                            `${INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId} (${formatExpiryCountdown(daysLeft)})`
-                        )
+                        .map(({ item, daysLeft }) => {
+                          const info = INGREDIENT_BY_ID.get(item.ingredientId);
+                          const name = info
+                            ? getLocalizedIngredientName(info, uiLanguage)
+                            : item.ingredientId;
+                          return `${name} (${formatExpiryCountdown(daysLeft)})`;
+                        })
                         .join(' • ')}
-                      . Check freshness before cooking.
+                      . {t('dash.checkFreshness')}
                     </p>
                   </div>
                 </div>
@@ -276,27 +297,30 @@ export default function DashboardPage() {
                   href="/app#pantry-section"
                   className="inline-flex min-h-[38px] items-center rounded-lg border border-[var(--badge-danger-border)] bg-[var(--surface)] px-3.5 py-2 font-semibold text-[var(--badge-danger-text)] hover:opacity-90"
                 >
-                  Review in pantry
+                  {t('dash.reviewPantry')}
                 </Link>
               </section>
             )}
 
             {upcomingExpiryItems.length > 0 && (
               <section
-                aria-label="Ingredients expiring soon"
+                aria-label={t('dash.expiringWithin3', { count: upcomingExpiryItems.length })}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-5 py-4 text-xs text-[var(--badge-warn-text)]"
               >
                 <div>
                   <p className="font-semibold">
-                    Expiring within 3 days ({upcomingExpiryItems.length} item{upcomingExpiryItems.length === 1 ? '' : 's'})
+                    {t('dash.expiringWithin3', { count: upcomingExpiryItems.length })}
                   </p>
                   <p className="mt-1">
                     {upcomingExpiryItems
                       .slice(0, 4)
-                      .map(
-                        ({ item, daysLeft }) =>
-                          `${INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId} (${formatExpiryCountdown(daysLeft)})`
-                      )
+                      .map(({ item, daysLeft }) => {
+                        const info = INGREDIENT_BY_ID.get(item.ingredientId);
+                        const name = info
+                          ? getLocalizedIngredientName(info, uiLanguage)
+                          : item.ingredientId;
+                        return `${name} (${formatExpiryCountdown(daysLeft)})`;
+                      })
                       .join(' • ')}
                   </p>
                 </div>
@@ -304,12 +328,10 @@ export default function DashboardPage() {
                   href="/app?q=Use+My+Today+Ingredients"
                   className="inline-flex min-h-[38px] items-center rounded-lg bg-[var(--accent-turmeric)] px-4 py-2 font-semibold text-white hover:opacity-95"
                 >
-                  Cook with these
+                  {t('dash.cookWithThese')}
                 </Link>
               </section>
             )}
-
-            {/* Smart Recommendation Strip handled at top */}
 
             {/* Saved & Favourite Recipes Preview */}
             <section className="pt-2">
@@ -317,27 +339,25 @@ export default function DashboardPage() {
                 <div className="flex items-center gap-2">
                   <Bookmark className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
                   <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-                    Saved &amp; Favourite Recipes
+                    {t('dash.savedAndFavourites')}
                   </h2>
                 </div>
                 <Link
                   href="/saved"
                   className="inline-flex min-h-[44px] items-center text-xs font-medium text-[var(--link-forest)] hover:underline"
                 >
-                  View all ({savedRecipes.length})
+                  {t('dash.viewAll', { count: savedRecipes.length })}
                 </Link>
               </div>
 
               {favouriteOrRecentSaved.length === 0 ? (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                  <span>
-                    Save recipes you enjoy to access them quickly and keep personal notes.
-                  </span>
+                  <span>{t('dash.noSavedYet')}</span>
                   <Link
                     href="/app"
                     className="inline-flex min-h-[44px] items-center font-medium text-[var(--link-forest)] hover:underline"
                   >
-                    Find a recipe
+                    {t('dash.findARecipe')}
                   </Link>
                 </div>
               ) : (
@@ -355,12 +375,12 @@ export default function DashboardPage() {
                           {rec.isFavourite && (
                             <Heart
                               className="h-3.5 w-3.5 shrink-0 fill-[var(--terracotta)] text-[var(--terracotta)]"
-                              aria-label="Favourite"
+                              aria-label={t('saved.favourites')}
                             />
                           )}
                         </div>
                         <span className="shrink-0 text-xs text-[var(--text-muted)]">
-                          {rec.candidate.cookingMinutes}m • {rec.candidate.servings} servings
+                          {t('common.minutesShort', { count: rec.candidate.cookingMinutes })} • {t('common.servings', { count: rec.candidate.servings })}
                         </span>
                       </Link>
                     </li>
@@ -371,45 +391,44 @@ export default function DashboardPage() {
 
             {/* Main Grid */}
             <div className="grid grid-cols-1 gap-x-16 gap-y-12 lg:grid-cols-12">
-              {/* Pantry Overview */}
               <section className="dash-block lg:col-span-6">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-                    Today&apos;s Kitchen &amp; Pantry
+                    {t('dash.todaysPantry')}
                   </h2>
                   <Link
                     href="/app#pantry-section"
                     className="inline-flex min-h-[44px] items-center text-xs font-medium text-[var(--link-forest)] hover:underline"
                   >
-                    Manage pantry
+                    {t('dash.managePantry')}
                   </Link>
                 </div>
 
                 {pantry.length === 0 ? (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                    <span>No ingredients currently in your pantry.</span>
+                    <span>{t('dash.noPantryItems')}</span>
                     <Link
                       href="/app#pantry-section"
                       className="inline-flex min-h-[44px] items-center font-medium text-[var(--link-forest)] hover:underline"
                     >
-                      Add ingredients
+                      {t('dash.addIngredients')}
                     </Link>
                   </div>
                 ) : (
                   <div className="mt-4 space-y-4 text-xs">
                     {[
                       {
-                        label: 'Today — Needs attention first',
+                        label: t('dash.todayGroup'),
                         items: todayItems,
                         style: 'bg-[var(--badge-danger-bg)] text-[var(--badge-danger-text)]',
                       },
                       {
-                        label: 'Soon — Use when possible',
+                        label: t('dash.soonGroup'),
                         items: soonItems,
                         style: 'bg-[var(--badge-warn-bg)] text-[var(--badge-warn-text)]',
                       },
                       {
-                        label: 'Normal — Regular pantry',
+                        label: t('dash.normalGroup'),
                         items: normalItems,
                         style: 'bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]',
                       },
@@ -423,13 +442,17 @@ export default function DashboardPage() {
                             <div className="mt-2 flex flex-wrap gap-1.5">
                               {group.items.slice(0, 12).map((item) => {
                                 const info = INGREDIENT_BY_ID.get(item.ingredientId);
+                                const displayName = info
+                                  ? getLocalizedIngredientName(info, uiLanguage)
+                                  : item.ingredientId;
                                 const days = getDaysUntilExpiry(item.expiryDate);
                                 return (
                                   <span
                                     key={item.ingredientId}
                                     className={`rounded-lg px-2.5 py-1 font-medium ${group.style}`}
                                   >
-                                    {info?.name ?? item.ingredientId} ({item.quantity} {item.unit}
+                                    {displayName} ({item.quantity}{' '}
+                                    {t(`unit.${item.unit}` as TranslationKey)}
                                     {days !== null && days <= 3 ? ` • ${formatExpiryCountdown(days)}` : ''})
                                   </span>
                                 );
@@ -442,31 +465,30 @@ export default function DashboardPage() {
                 )}
               </section>
 
-              {/* Weekly Meal Overview */}
               <section className="dash-block lg:col-span-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <CalendarDays className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
                     <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-                      Weekly Meal Overview
+                      {t('dash.weeklyOverview')}
                     </h2>
                   </div>
                   <Link
                     href="/planner"
                     className="inline-flex min-h-[44px] items-center text-xs font-medium text-[var(--link-forest)] hover:underline"
                   >
-                    Open planner
+                    {t('dash.openPlanner')}
                   </Link>
                 </div>
 
                 {mealPlan.length === 0 ? (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                    <span>No meals planned yet.</span>
+                    <span>{t('dash.noMealsPlanned')}</span>
                     <Link
                       href="/planner"
                       className="inline-flex min-h-[44px] items-center font-medium text-[var(--link-forest)] hover:underline"
                     >
-                      Plan this week
+                      {t('dash.planThisWeek')}
                     </Link>
                   </div>
                 ) : (
@@ -485,8 +507,9 @@ export default function DashboardPage() {
                         >
                           {m.recipeName}
                         </span>
-                        <span className="capitalize text-[var(--text-muted)]">
-                          {m.day} • {m.slot}
+                        <span className="text-[var(--text-muted)]">
+                          {t(`planner.day.${m.day}` as TranslationKey)} •{' '}
+                          {t(`planner.slot.${m.slot}` as TranslationKey)}
                         </span>
                       </li>
                     ))}
@@ -494,31 +517,30 @@ export default function DashboardPage() {
                 )}
               </section>
 
-              {/* Recently Viewed / Generated */}
               <section className="dash-block lg:col-span-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Clock className="h-4 w-4 text-[var(--accent-turmeric)]" aria-hidden="true" />
                     <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-                      Recently Generated
+                      {t('dash.recentlyGenerated')}
                     </h2>
                   </div>
                   <Link
                     href="/history"
                     className="inline-flex min-h-[44px] items-center text-xs font-medium text-[var(--link-forest)] hover:underline"
                   >
-                    View history
+                    {t('dash.viewHistory')}
                   </Link>
                 </div>
 
                 {history.length === 0 ? (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                    <span>No recipes generated yet.</span>
+                    <span>{t('dash.noHistoryYet')}</span>
                     <Link
                       href="/app"
                       className="inline-flex min-h-[44px] items-center font-medium text-[var(--link-forest)] hover:underline"
                     >
-                      Generate recipes
+                      {t('dash.generateRecipes')}
                     </Link>
                   </div>
                 ) : (
@@ -544,8 +566,8 @@ export default function DashboardPage() {
                           }`}
                         >
                           {h.status === 'accepted' && h.score !== undefined
-                            ? `${h.score}% score`
-                            : 'Rejected'}
+                            ? t('results.scoreLabel', { score: h.score })
+                            : t('history.rejected')}
                         </span>
                       </li>
                     ))}
@@ -553,13 +575,12 @@ export default function DashboardPage() {
                 )}
               </section>
 
-              {/* Recent Kitchen Activity + Shopping Quick Access */}
               <section className="dash-block lg:col-span-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Activity className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
                     <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-                      Kitchen Activity &amp; Shopping
+                      {t('dash.activityAndShopping')}
                     </h2>
                   </div>
                   <Link
@@ -567,18 +588,18 @@ export default function DashboardPage() {
                     className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-[var(--link-forest)] hover:underline"
                   >
                     <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Shopping ({unpurchasedCount})</span>
+                    <span>{t('dash.shoppingCount', { count: unpurchasedCount })}</span>
                   </Link>
                 </div>
 
                 {activityLog.length === 0 ? (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                    <span>No recorded activity yet.</span>
+                    <span>{t('dash.noActivityYet')}</span>
                     <Link
                       href="/app#pantry-section"
                       className="inline-flex min-h-[44px] items-center font-medium text-[var(--link-forest)] hover:underline"
                     >
-                      Update pantry
+                      {t('dash.updatePantry')}
                     </Link>
                   </div>
                 ) : (

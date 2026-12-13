@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BellRing, Pause, Play, Plus, RotateCcw, Timer, X } from 'lucide-react';
+import { useAppStore } from '@/components/AppStoreProvider';
 
 export interface ActiveTimer {
   id: string;
@@ -9,6 +10,8 @@ export interface ActiveTimer {
   durationSeconds: number;
   remainingSeconds: number;
   running: boolean;
+  /** Wall-clock time this timer hits zero; null while paused or idle. */
+  endsAt?: number | null;
 }
 
 interface StepTimersPanelProps {
@@ -46,43 +49,75 @@ function playChime() {
 }
 
 export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
+  const { t } = useAppStore();
   const [timers, setTimers] = useState<ActiveTimer[]>([
     {
       id: 'main-timer',
-      label: 'Main Timer',
+      label: t('cooking.timers'),
       durationSeconds: 300,
       remainingSeconds: 300,
       running: false,
+      endsAt: null,
     },
   ]);
   const [customMinutes, setCustomMinutes] = useState('5');
   const [finishedAlert, setFinishedAlert] = useState<string | null>(null);
+  const alertedTimerIdsRef = useRef<Set<string>>(new Set());
 
-  const hasRunning = timers.some((t) => t.running);
+  const hasRunning = timers.some((timer) => timer.running);
 
+  // Derive the countdown from a wall-clock deadline instead of counting ticks.
+  // Mobile browsers throttle timers in background tabs and with the screen off,
+  // so a tick counter silently drifts; a deadline cannot.
   useEffect(() => {
     if (!hasRunning) return;
 
-    const id = setInterval(() => {
-      let newlyFinishedLabel: string | null = null;
+    const tick = () => {
       setTimers((prev) =>
-        prev.map((t) => {
-          if (!t.running) return t;
-          if (t.remainingSeconds <= 1) {
-            newlyFinishedLabel = t.label;
-            return { ...t, remainingSeconds: 0, running: false };
-          }
-          return { ...t, remainingSeconds: t.remainingSeconds - 1 };
+        prev.map((timer) => {
+          if (!timer.running || timer.endsAt == null) return timer;
+          const remaining = Math.max(
+            0,
+            Math.round((timer.endsAt - Date.now()) / 1000)
+          );
+          if (remaining === timer.remainingSeconds) return timer;
+          return {
+            ...timer,
+            remainingSeconds: remaining,
+            running: remaining > 0,
+            endsAt: remaining > 0 ? timer.endsAt : null,
+          };
         })
       );
-      if (newlyFinishedLabel) {
-        playChime();
-        setFinishedAlert(`${newlyFinishedLabel} finished!`);
-      }
-    }, 1000);
+    };
 
-    return () => clearInterval(id);
+    const id = setInterval(tick, 250);
+    document.addEventListener('visibilitychange', tick);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, [hasRunning]);
+
+  // Fire the chime and the "timer done" banner exactly once per finished timer.
+  // This has to live outside the state updater: React runs updaters during
+  // render, so a flag assigned inside one is still unreadable on the next line.
+  useEffect(() => {
+    const justFinished = timers.filter(
+      (timer) =>
+        timer.remainingSeconds === 0 &&
+        !timer.running &&
+        !alertedTimerIdsRef.current.has(timer.id)
+    );
+    if (justFinished.length === 0) return;
+
+    for (const timer of justFinished) {
+      alertedTimerIdsRef.current.add(timer.id);
+    }
+    playChime();
+    setFinishedAlert(`${justFinished[0].label} — ${t('cooking.timerDone')}`);
+  }, [timers, t]);
 
   const addTimer = (minutes: number, label: string) => {
     const secs = Math.max(60, Math.min(180 * 60, Math.round(minutes * 60)));
@@ -94,6 +129,7 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
         durationSeconds: secs,
         remainingSeconds: secs,
         running: true,
+        endsAt: Date.now() + secs * 1000,
       },
     ]);
   };
@@ -101,31 +137,42 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
   const toggleTimer = (id: string) => {
     setFinishedAlert(null);
     setTimers((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? {
-              ...t,
-              running: t.remainingSeconds > 0 ? !t.running : false,
-            }
-          : t
-      )
+      prev.map((timer) => {
+        if (timer.id !== id) return timer;
+        if (timer.remainingSeconds <= 0) return timer;
+        const nextRunning = !timer.running;
+        return {
+          ...timer,
+          running: nextRunning,
+          endsAt: nextRunning
+            ? Date.now() + timer.remainingSeconds * 1000
+            : null,
+        };
+      })
     );
   };
 
   const resetTimer = (id: string) => {
     setFinishedAlert(null);
+    alertedTimerIdsRef.current.delete(id);
     setTimers((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? { ...t, remainingSeconds: t.durationSeconds, running: false }
-          : t
+      prev.map((timer) =>
+        timer.id === id
+          ? {
+              ...timer,
+              remainingSeconds: timer.durationSeconds,
+              running: false,
+              endsAt: null,
+            }
+          : timer
       )
     );
   };
 
   const removeTimer = (id: string) => {
+    alertedTimerIdsRef.current.delete(id);
     setTimers((prev) =>
-      prev.length > 1 ? prev.filter((t) => t.id !== id) : prev
+      prev.length > 1 ? prev.filter((timer) => timer.id !== id) : prev
     );
   };
 
@@ -134,7 +181,7 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-charcoal)]">
           <Timer className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
-          <span>Cooking Timers ({timers.length}/4)</span>
+          <span>{t('cooking.timers')} ({timers.length}/4)</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -144,7 +191,7 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
               type="button"
               onClick={() => addTimer(m, `${currentStepLabel} (${m}m)`)}
               disabled={timers.length >= 4}
-              className="min-h-[36px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)] disabled:opacity-45"
+              className="min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)] disabled:opacity-45"
             >
               +{m}m
             </button>
@@ -156,8 +203,8 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
               max="180"
               value={customMinutes}
               onChange={(e) => setCustomMinutes(e.target.value)}
-              aria-label="Custom timer minutes"
-              className="w-14 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
+              aria-label={t('cooking.timers')}
+              className="min-h-[44px] w-14 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
             />
             <button
               type="button"
@@ -168,11 +215,11 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
                   addTimer(m, `${currentStepLabel} (${m}m)`);
                 }
               }}
-              aria-label="Start new custom timer"
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-45"
+              aria-label={t('common.add')}
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-3 py-1 text-xs font-semibold text-white disabled:opacity-45"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add</span>
+              <span>{t('common.add')}</span>
             </button>
           </div>
         </div>
@@ -190,10 +237,10 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
           <button
             type="button"
             onClick={() => setFinishedAlert(null)}
-            aria-label="Dismiss timer alert"
-            className="rounded p-0.5 hover:bg-black/5"
+            aria-label={t('common.dismiss')}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded p-1 hover:bg-black/5"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       )}
@@ -216,31 +263,31 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
               <button
                 type="button"
                 onClick={() => toggleTimer(timer.id)}
-                aria-label={timer.running ? `Pause ${timer.label}` : `Start ${timer.label}`}
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg bg-[var(--primary-forest)] text-white"
+                aria-label={`${timer.running ? t('cooking.pauseTimer') : t('cooking.resumeTimer')} ${timer.label}`}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[var(--primary-forest)] text-white"
               >
                 {timer.running ? (
-                  <Pause className="h-3.5 w-3.5" />
+                  <Pause className="h-4 w-4" />
                 ) : (
-                  <Play className="h-3.5 w-3.5" />
+                  <Play className="h-4 w-4" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => resetTimer(timer.id)}
-                aria-label={`Reset ${timer.label}`}
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-charcoal)]"
+                aria-label={`${t('cooking.resetTimer')} ${timer.label}`}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-charcoal)]"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-4 w-4" />
               </button>
               {timers.length > 1 && (
                 <button
                   type="button"
                   onClick={() => removeTimer(timer.id)}
-                  aria-label={`Remove ${timer.label}`}
-                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
+                  aria-label={`${t('common.remove')} ${timer.label}`}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </div>

@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const maxDuration = 25;
 import { z } from 'zod';
-import { INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
+import { getLanguageMeta, normalizeUiLanguage } from '@/lib/i18n/languages';
+import { getLocalizedIngredientName, INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
 import { getExpiringSoonItems } from '@/lib/pantry/expiry';
 import { callAiJsonWithFailover } from '@/lib/recipes/aiProvider';
 import {
@@ -22,6 +23,7 @@ const AssistantRequestSchema = z.object({
   question: z.string().trim().min(2).max(300),
   pantry: z.array(PantryItemSchema).max(60),
   preferences: CookingPreferencesSchema,
+  uiLanguage: z.enum(['en', 'ta', 'hi', 'te', 'ml', 'kn']).optional(),
   plannedMeals: z.array(z.string().max(120)).max(28).optional().default([]),
 });
 
@@ -103,6 +105,10 @@ export async function POST(request: NextRequest) {
 
   const { items: pantry } = normalizePantry(parsed.data.pantry);
   const { preferences, question, plannedMeals } = parsed.data;
+  const uiLanguage = normalizeUiLanguage(
+    parsed.data.uiLanguage ?? preferences.uiLanguage
+  );
+  const langMeta = getLanguageMeta(uiLanguage);
   const expiring = getExpiringSoonItems(pantry, 3);
 
   const pantrySummary =
@@ -115,13 +121,18 @@ export async function POST(request: NextRequest) {
           })
           .join('; ');
 
+  const languageRule =
+    uiLanguage === 'en'
+      ? ''
+      : `\n- Write "reply" and "suggestedQueries" in natural, simple, everyday ${langMeta.englishName} (${langMeta.nativeName}) so home cooks and elders can understand easily.`;
+
   const prompt = `You are the UseFirst Kitchen Assistant for an Indian household.
 Answer the user's question concisely (under 110 words) using ONLY the verified pantry and preferences below.
 STRICT RULES:
 - NEVER claim an ingredient is in the pantry if it is not listed below.
 - NEVER suggest dishes that violate diet (${preferences.diet}) or allergies (${preferences.allergies.join(', ') || 'none'}) or excluded items.
 - Remind the user that any recipe suggestion still needs to be generated and checked by UseFirst's validator.
-- Return valid JSON with { "reply": string, "suggestedQueries": string[] (up to 3 short dish ideas) }.
+- Return valid JSON with { "reply": string, "suggestedQueries": string[] (up to 3 short dish ideas) }.${languageRule}
 
 PANTRY: ${pantrySummary}
 EXPIRING WITHIN 3 DAYS: ${expiring.map((e) => INGREDIENT_BY_ID.get(e.item.ingredientId)?.name ?? e.item.ingredientId).join(', ') || 'none'}
@@ -157,10 +168,14 @@ ${question}
   // Deterministic offline/fallback assistant summary when AI is unavailable
   const todayNames = pantry
     .filter((p) => p.priority === 'Today')
-    .map((p) => INGREDIENT_BY_ID.get(p.ingredientId)?.name ?? p.ingredientId);
-  const expiringNames = expiring.map(
-    (e) => INGREDIENT_BY_ID.get(e.item.ingredientId)?.name ?? e.item.ingredientId
-  );
+    .map((p) => {
+      const ing = INGREDIENT_BY_ID.get(p.ingredientId);
+      return ing ? getLocalizedIngredientName(ing, uiLanguage) : p.ingredientId;
+    });
+  const expiringNames = expiring.map((e) => {
+    const ing = INGREDIENT_BY_ID.get(e.item.ingredientId);
+    return ing ? getLocalizedIngredientName(ing, uiLanguage) : e.item.ingredientId;
+  });
 
   const fallbackReply =
     pantry.length === 0

@@ -17,9 +17,10 @@ import { useAppStore } from '@/components/AppStoreProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CookingModeModal } from '@/components/CookingModeModal';
 import { HistoryRecord, RecipeCandidate } from '@/lib/types';
+import { TranslationKey } from '@/lib/i18n/types';
 
 export default function HistoryPage() {
-  const { history, deleteHistoryRecord, clearHistory } = useAppStore();
+  const { t, history, deleteHistoryRecord, clearHistory } = useAppStore();
   const [confirmClear, setConfirmClear] = useState(false);
   const [inspecting, setInspecting] = useState<HistoryRecord | null>(null);
   const [cookingRecipe, setCookingRecipe] = useState<RecipeCandidate | null>(
@@ -45,10 +46,10 @@ export default function HistoryPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-              Generation History
+              {t('history.title')}
             </h1>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Every candidate checked by UseFirst (distinct from your Saved Recipes).
+              {t('history.subtitle')}
             </p>
           </div>
 
@@ -59,7 +60,7 @@ export default function HistoryPage() {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-4 py-2 text-xs font-medium text-[var(--badge-danger-text)]"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear all history</span>
+              <span>{t('history.clearAll')}</span>
             </button>
           )}
         </div>
@@ -75,29 +76,35 @@ export default function HistoryPage() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search history by recipe name..."
-                aria-label="Search history"
+                placeholder={t('history.searchPlaceholder')}
+                aria-label={t('history.searchPlaceholder')}
                 className="uf-input w-full pl-10 text-xs"
               />
             </div>
             <div
               className="inline-flex flex-wrap items-center gap-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] p-1"
               role="group"
-              aria-label="Filter history by status"
+              aria-label={t('common.filter')}
             >
-              {(['all', 'accepted', 'rejected'] as const).map((status) => (
+              {(
+                [
+                  { key: 'all', labelKey: 'common.all' },
+                  { key: 'accepted', labelKey: 'history.accepted' },
+                  { key: 'rejected', labelKey: 'history.rejected' },
+                ] as { key: 'all' | 'accepted' | 'rejected'; labelKey: TranslationKey }[]
+              ).map((status) => (
                 <button
-                  key={status}
+                  key={status.key}
                   type="button"
-                  onClick={() => setStatusFilter(status)}
-                  aria-pressed={statusFilter === status}
-                  className={`min-h-[36px] rounded-[7px] px-3 py-1.5 text-xs capitalize transition ${
-                    statusFilter === status
+                  onClick={() => setStatusFilter(status.key)}
+                  aria-pressed={statusFilter === status.key}
+                  className={`min-h-[36px] rounded-[7px] px-3 py-1.5 text-xs transition ${
+                    statusFilter === status.key
                       ? 'bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)]'
                       : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-charcoal)]'
                   }`}
                 >
-                  {status}
+                  {t(status.labelKey)}
                 </button>
               ))}
             </div>
@@ -109,72 +116,72 @@ export default function HistoryPage() {
             <History className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
             <p className="mt-3 text-sm font-medium text-[var(--text-charcoal)]">
               {history.length === 0
-                ? 'No generation history yet'
-                : 'No history records match your filter'}
+                ? t('history.emptyTitle')
+                : t('history.emptyFiltered')}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               {history.length === 0
-                ? 'Generate recipes in the Cooking Workspace to see accepted and rejected records here.'
-                : 'Try clearing your search or switching the status filter.'}
+                ? t('history.emptyBody')
+                : t('history.emptyFilteredBody')}
             </p>
             <Link
               href="/app"
-              className="uf-btn uf-btn-primary mt-5 text-xs"
+              className="uf-btn uf-btn-primary mt-5 min-h-[44px] text-xs"
             >
-              Go to Cook Workspace
+              {t('history.goToCook')}
             </Link>
           </div>
         ) : (
           <div className="uf-panel py-2">
             <ul className="divide-y divide-[var(--border-subtle)]">
-            {filteredHistory.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-4"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {item.status === 'accepted' ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--badge-passed-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--badge-passed-text)]">
-                        <CheckCircle2 className="h-3 w-3" />
-                        <span>Accepted • {item.score}/100</span>
+              {filteredHistory.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-4 py-4"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.status === 'accepted' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--badge-passed-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--badge-passed-text)]">
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>{t('history.acceptedScore', { score: item.score ?? 0 })}</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--badge-danger-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--badge-danger-text)]">
+                          <ShieldX className="h-3 w-3" />
+                          <span>{t('history.rejected')}</span>
+                        </span>
+                      )}
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {new Date(item.generatedAt).toLocaleString()} •{' '}
+                        {t('history.pantryCount', { count: item.pantrySnapshotCount })}
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--badge-danger-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--badge-danger-text)]">
-                        <ShieldX className="h-3 w-3" />
-                        <span>Rejected</span>
-                      </span>
-                    )}
-                    <span className="text-[11px] text-[var(--text-muted)]">
-                      {new Date(item.generatedAt).toLocaleString()} •{' '}
-                      {item.pantrySnapshotCount} pantry items
-                    </span>
+                    </div>
+                    <h2 className="mt-2 text-base font-semibold text-[var(--text-charcoal)]">
+                      {item.recipeName}
+                    </h2>
                   </div>
-                  <h2 className="mt-2 text-base font-semibold text-[var(--text-charcoal)]">
-                    {item.recipeName}
-                  </h2>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setInspecting(item)}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>Reopen</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteHistoryRecord(item.id)}
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-2 text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
-                    aria-label={`Delete ${item.recipeName}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </li>
-            ))}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setInspecting(item)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>{t('history.reopen')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteHistoryRecord(item.id)}
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-2 text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
+                      aria-label={`${t('common.delete')} ${item.recipeName}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </li>
+              ))}
             </ul>
           </div>
         )}
@@ -195,15 +202,15 @@ export default function HistoryPage() {
                 </h2>
                 <p className="text-xs text-[var(--text-muted)]">
                   {inspecting.status === 'accepted'
-                    ? `Accepted • Rescue Score ${inspecting.score}/100`
-                    : `Rejected: ${inspecting.validation.reasonCodes.join(', ')}`}
+                    ? t('history.acceptedScore', { score: inspecting.score ?? 0 })
+                    : `${t('history.rejected')}: ${inspecting.validation.reasonCodes.join(', ')}`}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setInspecting(null)}
-                className="rounded-lg p-1 text-[var(--text-muted)]"
-                aria-label="Close"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1 text-[var(--text-muted)]"
+                aria-label={t('common.close')}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -220,7 +227,7 @@ export default function HistoryPage() {
             {inspecting.candidate.ingredients && (
               <div className="mt-4">
                 <h3 className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-                  Ingredients
+                  {t('cooking.ingredients')}
                 </h3>
                 <ul className="mt-2 space-y-1 text-xs">
                   {inspecting.candidate.ingredients.map((ing, i) => (
@@ -235,7 +242,7 @@ export default function HistoryPage() {
             {inspecting.candidate.steps && (
               <div className="mt-4">
                 <h3 className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-                  Steps
+                  {t('results.cookingSteps')}
                 </h3>
                 <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-xs">
                   {inspecting.candidate.steps.map((s, i) => (
@@ -256,18 +263,18 @@ export default function HistoryPage() {
                       setInspecting(null);
                       setCookingRecipe(c);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-medium text-white"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-medium text-white"
                   >
                     <Play className="h-3.5 w-3.5" />
-                    <span>Open Cooking Mode</span>
+                    <span>{t('results.openCookingMode')}</span>
                   </button>
                 )}
               <button
                 type="button"
                 onClick={() => setInspecting(null)}
-                className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
+                className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
               >
-                Close
+                {t('common.close')}
               </button>
             </div>
           </div>
@@ -282,9 +289,9 @@ export default function HistoryPage() {
 
       <ConfirmDialog
         open={confirmClear}
-        title="Clear all generation history?"
-        description="This permanently removes your generated recipe history from this device. Your saved recipes will not be affected."
-        confirmLabel="Clear History"
+        title={t('history.clearConfirmTitle')}
+        description={t('history.clearConfirmDesc')}
+        confirmLabel={t('history.clearAll')}
         destructive
         onConfirm={() => {
           setConfirmClear(false);

@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useAppStore } from '@/components/AppStoreProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PantryScannerModal } from '@/components/PantryScannerModal';
 import { VoicePantryButton } from '@/components/VoicePantryModal';
@@ -23,6 +24,8 @@ import {
   getExpiringSoonItems,
 } from '@/lib/pantry/expiry';
 import {
+  formatUnknownIngredientName,
+  getLocalizedIngredientName,
   INGREDIENT_BY_ID,
   searchIngredients,
 } from '@/lib/ingredients/dictionary';
@@ -32,16 +35,7 @@ import {
   PantryItem,
   Priority,
 } from '@/lib/types';
-
-const CATEGORY_LABELS: Record<IngredientCategory, string> = {
-  vegetable: 'Vegetables',
-  leafy_herb: 'Leafy & Herbs',
-  grain_lentil: 'Grains & Lentils',
-  dairy_protein: 'Dairy & Protein',
-  spice_condiment: 'Spices & Condiments',
-  nut_seed: 'Nuts & Seeds',
-  oil_liquid: 'Oils & Liquids',
-};
+import { TranslationKey } from '@/lib/i18n/types';
 
 interface PantrySectionProps {
   pantry: PantryItem[];
@@ -73,6 +67,16 @@ const PRIORITY_RANK: Record<Priority, number> = {
   Normal: 1,
 };
 
+const CATEGORIES: IngredientCategory[] = [
+  'vegetable',
+  'leafy_herb',
+  'grain_lentil',
+  'dairy_protein',
+  'spice_condiment',
+  'nut_seed',
+  'oil_liquid',
+];
+
 export function PantrySection({
   pantry,
   onAddOrMerge,
@@ -82,6 +86,7 @@ export function PantrySection({
   onLoadSample,
   inputRef,
 }: PantrySectionProps) {
+  const { uiLanguage, t } = useAppStore();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<CanonicalIngredient | null>(null);
   const [quantityStr, setQuantityStr] = useState('1');
@@ -127,7 +132,8 @@ export function PantrySection({
         return false;
       }
       if (qLower) {
-        const hay = `${info?.name ?? ''} ${info?.nameTa ?? ''} ${item.ingredientId}`.toLowerCase();
+        const localName = info ? getLocalizedIngredientName(info, uiLanguage) : '';
+        const hay = `${info?.name ?? ''} ${info?.nameTa ?? ''} ${localName} ${item.ingredientId}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       if (filterTab === 'all') return true;
@@ -151,8 +157,14 @@ export function PantrySection({
       copy.sort((a, b) => PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority]);
     } else if (sortBy === 'name') {
       copy.sort((a, b) => {
-        const na = INGREDIENT_BY_ID.get(a.ingredientId)?.name ?? a.ingredientId;
-        const nb = INGREDIENT_BY_ID.get(b.ingredientId)?.name ?? b.ingredientId;
+        const infoA = INGREDIENT_BY_ID.get(a.ingredientId);
+        const infoB = INGREDIENT_BY_ID.get(b.ingredientId);
+        const na = infoA
+          ? getLocalizedIngredientName(infoA, uiLanguage)
+          : formatUnknownIngredientName(a.ingredientId);
+        const nb = infoB
+          ? getLocalizedIngredientName(infoB, uiLanguage)
+          : formatUnknownIngredientName(b.ingredientId);
         return na.localeCompare(nb);
       });
     } else if (sortBy === 'recent') {
@@ -161,11 +173,12 @@ export function PantrySection({
       copy.sort((a, b) => b.quantity - a.quantity);
     }
     return copy;
-  }, [categoryFilter, filterTab, pantry, pantrySearch, sortBy]);
+  }, [categoryFilter, filterTab, pantry, pantrySearch, sortBy, uiLanguage]);
 
   const handleSelectIngredient = (ing: CanonicalIngredient) => {
     setSelected(ing);
-    setQuery(`${ing.name} (${ing.nameTa})`);
+    const localName = getLocalizedIngredientName(ing, uiLanguage);
+    setQuery(localName !== ing.name ? `${localName} (${ing.name})` : ing.name);
     setDropdownOpen(false);
     setFormError(null);
     if (ing.defaultUnit === 'g') {
@@ -184,14 +197,14 @@ export function PantrySection({
     if (!selected) {
       if (searchResult.ambiguous) {
         setFormError(
-          `${searchResult.ambiguous.reason} Please pick one from the suggestions.`
+          t('pantry.pickFromSuggestions', { reason: searchResult.ambiguous.reason })
         );
       } else if (query.trim().length > 0 && searchResult.matches.length === 0) {
         setFormError(
-          `"${query.trim()}" is not currently supported in our ingredient dictionary.`
+          t('pantry.unsupportedIngredient', { query: query.trim() })
         );
       } else {
-        setFormError('Please select a supported ingredient from the dropdown.');
+        setFormError(t('pantry.selectFromDropdown'));
       }
       setDropdownOpen(true);
       return;
@@ -199,7 +212,7 @@ export function PantrySection({
 
     const qty = Number(quantityStr);
     if (!Number.isFinite(qty) || qty <= 0) {
-      setFormError('Please enter a positive quantity greater than 0.');
+      setFormError(t('pantry.positiveQtyError'));
       return;
     }
 
@@ -240,6 +253,24 @@ export function PantrySection({
     setEditingId(null);
   };
 
+  const pendingDeleteInfo = pendingDeleteId
+    ? INGREDIENT_BY_ID.get(pendingDeleteId)
+    : undefined;
+  const pendingDeleteName = pendingDeleteInfo
+    ? getLocalizedIngredientName(pendingDeleteInfo, uiLanguage)
+    : pendingDeleteId
+      ? formatUnknownIngredientName(pendingDeleteId)
+      : '';
+
+  const lastRemovedInfo = lastRemovedItem
+    ? INGREDIENT_BY_ID.get(lastRemovedItem.ingredientId)
+    : undefined;
+  const lastRemovedName = lastRemovedInfo
+    ? getLocalizedIngredientName(lastRemovedInfo, uiLanguage)
+    : lastRemovedItem
+      ? formatUnknownIngredientName(lastRemovedItem.ingredientId)
+      : '';
+
   return (
     <section
       id="pantry-section"
@@ -252,10 +283,10 @@ export function PantrySection({
             id="pantry-heading"
             className="text-lg font-semibold text-[var(--text-charcoal)]"
           >
-            1. Your kitchen pantry
+            {t('pantry.heading')}
           </h2>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            Search in English or Tamil. Duplicate entries are merged automatically.
+            {t('pantry.subtitle')}
           </p>
         </div>
 
@@ -268,13 +299,13 @@ export function PantrySection({
                   e.target.value as 'priority' | 'name' | 'recent' | 'quantity'
                 )
               }
-              aria-label="Sort pantry"
-              className="uf-select h-[40px] min-h-[40px] text-xs"
+              aria-label={t('pantry.sortLabel')}
+              className="uf-select h-[44px] min-h-[44px] text-xs"
             >
-              <option value="priority">Sort: Priority</option>
-              <option value="name">Sort: Name</option>
-              <option value="recent">Sort: Recently added</option>
-              <option value="quantity">Sort: Quantity</option>
+              <option value="priority">{t('pantry.sortPriority')}</option>
+              <option value="name">{t('pantry.sortName')}</option>
+              <option value="recent">{t('pantry.sortRecent')}</option>
+              <option value="quantity">{t('pantry.sortQuantity')}</option>
             </select>
           )}
           <VoicePantryButton
@@ -287,18 +318,18 @@ export function PantrySection({
           <button
             type="button"
             onClick={() => setScannerOpen(true)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
           >
             <Camera className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
-            <span>Scan photo</span>
+            <span>{t('pantry.scanPhoto')}</span>
           </button>
           <button
             type="button"
             onClick={onLoadSample}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--link-forest)] transition hover:bg-[var(--bg-warm)]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--link-forest)] transition hover:bg-[var(--bg-warm)]"
           >
             <Sparkles className="h-3.5 w-3.5 text-[var(--accent-turmeric)]" aria-hidden="true" />
-            <span>Load sample pantry</span>
+            <span>{t('pantry.loadSample')}</span>
           </button>
         </div>
       </div>
@@ -311,7 +342,7 @@ export function PantrySection({
               htmlFor="ingredient-search"
               className="mb-1.5 block text-xs font-medium text-[var(--text-charcoal)]"
             >
-              Ingredient (English or Tamil)
+              {t('pantry.searchLabel')}
             </label>
             <div className="relative">
               <Search
@@ -330,7 +361,7 @@ export function PantrySection({
                   setDropdownOpen(true);
                   setFormError(null);
                 }}
-                placeholder="e.g. Tomato, தக்காளி, Spinach..."
+                placeholder={t('pantry.searchPlaceholder')}
                 autoComplete="off"
                 className="uf-input w-full pr-8 pl-9 placeholder:text-[var(--text-muted)] focus:outline-none"
               />
@@ -343,8 +374,8 @@ export function PantrySection({
                     setFormError(null);
                     setDropdownOpen(false);
                   }}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
-                  aria-label="Clear ingredient search"
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
+                  aria-label={t('pantry.clearSearch')}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -355,38 +386,43 @@ export function PantrySection({
               <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] shadow-lg">
                 {searchResult.ambiguous && (
                   <div className="border-b border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-3 py-2 text-xs text-[var(--badge-warn-text)]">
-                    <p className="font-medium">Ambiguous alias</p>
-                    <p>{searchResult.ambiguous.reason} Select one below:</p>
+                    <p className="font-medium">{t('pantry.ambiguousAlias')}</p>
+                    <p>{searchResult.ambiguous.reason} {t('pantry.selectOneBelow')}</p>
                   </div>
                 )}
 
                 {searchResult.matches.length > 0 ? (
-                  <ul role="listbox" aria-label="Matching ingredients">
-                    {searchResult.matches.map((ing) => (
-                      <li key={ing.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectIngredient(ing)}
-                          className="flex w-full items-center justify-between px-3 py-2 text-left text-sm transition hover:bg-[var(--bg-warm)]"
-                        >
-                          <div>
-                            <span className="font-medium text-[var(--text-charcoal)]">
-                              {ing.name}
-                            </span>{' '}
-                            <span className="text-xs text-[var(--text-muted)]">
-                              {ing.nameTa}
+                  <ul role="listbox" aria-label={t('pantry.searchLabel')}>
+                    {searchResult.matches.map((ing) => {
+                      const localName = getLocalizedIngredientName(ing, uiLanguage);
+                      return (
+                        <li key={ing.id}>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectIngredient(ing)}
+                            className="flex min-h-[44px] w-full items-center justify-between px-3 py-2 text-left text-sm transition hover:bg-[var(--bg-warm)]"
+                          >
+                            <div>
+                              <span className="font-medium text-[var(--text-charcoal)]">
+                                {localName}
+                              </span>{' '}
+                              {localName !== ing.name && (
+                                <span className="text-xs text-[var(--text-muted)]">
+                                  {ing.name}
+                                </span>
+                              )}
+                            </div>
+                            <span className="rounded bg-[var(--badge-passed-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--badge-passed-text)]">
+                              {t(`unit.${ing.defaultUnit}` as TranslationKey)}
                             </span>
-                          </div>
-                          <span className="rounded bg-[var(--badge-passed-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--badge-passed-text)]">
-                            {ing.defaultUnit}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <div className="px-3 py-3 text-xs text-[var(--badge-danger-text)]">
-                    &ldquo;{query.trim()}&rdquo; is not currently supported in our canonical ingredient dictionary.
+                    {t('pantry.unsupportedIngredient', { query: query.trim() })}
                   </div>
                 )}
               </div>
@@ -398,7 +434,7 @@ export function PantrySection({
               htmlFor="ingredient-quantity"
               className="mb-1.5 block text-xs font-medium text-[var(--text-charcoal)]"
             >
-              Quantity
+              {t('pantry.quantity')}
             </label>
             <div className="flex h-[44px] items-center overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] focus-within:border-[var(--primary-forest)]">
               <input
@@ -414,7 +450,9 @@ export function PantrySection({
                 className="w-full bg-transparent px-3 py-2 text-sm text-[var(--text-charcoal)] focus:outline-none"
               />
               <span className="flex h-full items-center border-l border-[var(--border-subtle)] bg-[var(--bg-warm)] px-3 text-xs font-medium text-[var(--text-muted)]">
-                {selected ? selected.defaultUnit : 'unit'}
+                {selected
+                  ? t(`unit.${selected.defaultUnit}` as TranslationKey)
+                  : t('unit.unit')}
               </span>
             </div>
           </div>
@@ -424,11 +462,11 @@ export function PantrySection({
         <div className="grid grid-cols-1 items-end gap-3.5 sm:grid-cols-12">
           <div className="sm:col-span-5">
             <span className="mb-1.5 block text-xs font-medium text-[var(--text-charcoal)]">
-              Priority
+              {t('pantry.priority')}
             </span>
             <div
               role="group"
-              aria-label="Ingredient priority"
+              aria-label={t('pantry.priority')}
               className="grid h-[44px] grid-cols-3 gap-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] p-1"
             >
               {(['Normal', 'Soon', 'Today'] as Priority[]).map((p) => {
@@ -449,7 +487,7 @@ export function PantrySection({
                         : 'text-[var(--text-muted)] hover:text-[var(--text-charcoal)]'
                     }`}
                   >
-                    {p}
+                    {t(`common.${p.toLowerCase()}` as TranslationKey)}
                   </button>
                 );
               })}
@@ -462,7 +500,7 @@ export function PantrySection({
               className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[var(--text-charcoal)]"
             >
               <Calendar className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-              <span>Expiry date (optional)</span>
+              <span>{t('pantry.expiryOptional')}</span>
             </label>
             <input
               id="ingredient-expiry"
@@ -476,16 +514,16 @@ export function PantrySection({
           <div className="sm:col-span-3">
             <button
               type="submit"
-              className="uf-btn uf-btn-primary w-full text-sm"
+              className="uf-btn uf-btn-primary min-h-[44px] w-full text-sm"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add</span>
+              <span>{t('common.add')}</span>
             </button>
           </div>
         </div>
 
         <p className="text-[11px] text-[var(--text-muted)]">
-          Expiry date is optional and kept separate from Today / Soon / Normal priority labels.
+          {t('pantry.expiryNote')}
         </p>
 
         {formError && (
@@ -505,20 +543,27 @@ export function PantrySection({
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { key: 'all', label: `All (${pantry.length})` },
-                { key: 'Today', label: 'Today' },
-                { key: 'Soon', label: 'Soon' },
-                { key: 'Normal', label: 'Normal' },
-                { key: 'low', label: 'Low Quantity' },
+                { key: 'all', label: t('pantry.filterAll', { count: pantry.length }) },
+                { key: 'Today', label: t('common.today') },
+                { key: 'Soon', label: t('common.soon') },
+                { key: 'Normal', label: t('common.normal') },
+                { key: 'low', label: t('pantry.filterLow') },
                 {
                   key: 'expiring',
                   label:
                     expiringSoon.length - expiredItems.length > 0
-                      ? `Expiring Soon (${expiringSoon.length - expiredItems.length})`
-                      : 'Expiring Soon',
+                      ? t('pantry.filterExpiringCount', {
+                          count: expiringSoon.length - expiredItems.length,
+                        })
+                      : t('pantry.filterExpiring'),
                 },
                 ...(expiredItems.length > 0
-                  ? [{ key: 'expired' as const, label: `Past Date (${expiredItems.length})` }]
+                  ? [
+                      {
+                        key: 'expired' as const,
+                        label: t('pantry.filterPastDate', { count: expiredItems.length }),
+                      },
+                    ]
                   : []),
               ] as const
             ).map((tab) => (
@@ -526,7 +571,7 @@ export function PantrySection({
                 key={tab.key}
                 type="button"
                 onClick={() => setFilterTab(tab.key)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-medium transition ${
                   filterTab === tab.key
                     ? 'border-[var(--primary-forest)] bg-[var(--primary-forest)] text-white'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-muted)] hover:text-[var(--text-charcoal)]'
@@ -547,9 +592,9 @@ export function PantrySection({
                 type="text"
                 value={pantrySearch}
                 onChange={(e) => setPantrySearch(e.target.value)}
-                placeholder="Filter your pantry..."
-                aria-label="Filter your pantry"
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] py-1.5 pr-3 pl-8 text-xs text-[var(--text-charcoal)] placeholder:text-[var(--text-muted)]"
+                placeholder={t('pantry.filterPlaceholder')}
+                aria-label={t('pantry.filterPlaceholder')}
+                className="min-h-[40px] w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] py-1.5 pr-3 pl-8 text-xs text-[var(--text-charcoal)] placeholder:text-[var(--text-muted)]"
               />
             </div>
             <select
@@ -557,13 +602,13 @@ export function PantrySection({
               onChange={(e) =>
                 setCategoryFilter(e.target.value as 'all' | IngredientCategory)
               }
-              aria-label="Filter by category"
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1.5 text-xs text-[var(--text-charcoal)]"
+              aria-label={t('pantry.filterByCategory')}
+              className="min-h-[40px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1.5 text-xs text-[var(--text-charcoal)]"
             >
-              <option value="all">All categories</option>
-              {(Object.keys(CATEGORY_LABELS) as IngredientCategory[]).map((cat) => (
+              <option value="all">{t('cat.all')}</option>
+              {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {CATEGORY_LABELS[cat]}
+                  {t(`cat.${cat}` as TranslationKey)}
                 </option>
               ))}
             </select>
@@ -578,22 +623,27 @@ export function PantrySection({
           className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-3.5 py-2.5 text-xs text-[var(--badge-warn-text)]"
         >
           <span>
-            <strong>Expiring soon:</strong>{' '}
+            <strong>{t('pantry.expiringSoonLabel')}</strong>{' '}
             {expiringSoon
               .slice(0, 3)
-              .map(
-                ({ item, daysLeft }) =>
-                  `${INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId} (${formatExpiryCountdown(daysLeft)})`
-              )
+              .map(({ item, daysLeft }) => {
+                const info = INGREDIENT_BY_ID.get(item.ingredientId);
+                const name = info
+                  ? getLocalizedIngredientName(info, uiLanguage)
+                  : item.ingredientId;
+                return `${name} (${formatExpiryCountdown(daysLeft)})`;
+              })
               .join(', ')}
-            {expiringSoon.length > 3 ? ` +${expiringSoon.length - 3} more` : ''}
+            {expiringSoon.length > 3
+              ? ` ${t('pantry.moreCount', { count: expiringSoon.length - 3 })}`
+              : ''}
           </span>
           <button
             type="button"
             onClick={() => setFilterTab('expiring')}
             className="font-semibold underline"
           >
-            View expiring
+            {t('pantry.viewExpiring')}
           </button>
         </div>
       )}
@@ -603,16 +653,19 @@ export function PantrySection({
         {sortedPantry.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-4 py-8 text-center">
             <p className="text-sm font-medium text-[var(--text-charcoal)]">
-              Your pantry is empty
+              {t('pantry.emptyTitle')}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Add 3 ingredients (like Tomato, Onion, Spinach, Potato, or Rice), then press Generate — or click &ldquo;Load sample pantry&rdquo; above.
+              {t('pantry.emptyBody')}
             </p>
           </div>
         ) : (
           <ul className="divide-y divide-[var(--border-subtle)] border-t border-b border-[var(--border-subtle)]">
             {sortedPantry.map((item) => {
               const info = INGREDIENT_BY_ID.get(item.ingredientId);
+              const displayName = info
+                ? getLocalizedIngredientName(info, uiLanguage)
+                : formatUnknownIngredientName(item.ingredientId);
               const isEditing = editingId === item.ingredientId;
 
               return (
@@ -623,11 +676,11 @@ export function PantrySection({
                   <div className="min-w-[160px]">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-[var(--text-charcoal)]">
-                        {info?.name ?? item.ingredientId}
+                        {displayName}
                       </span>
-                      {info?.nameTa && (
+                      {info && displayName !== info.name && (
                         <span className="text-xs text-[var(--text-muted)]">
-                          {info.nameTa}
+                          {info.name}
                         </span>
                       )}
                     </div>
@@ -643,7 +696,7 @@ export function PantrySection({
                                 : 'text-[var(--text-muted)]'
                             }
                           >
-                            Expiry: {item.expiryDate}
+                            {t('pantry.expiryLabel', { date: item.expiryDate })}
                             {days !== null ? ` (${formatExpiryCountdown(days)})` : ''}
                           </span>
                           {isPast && (
@@ -660,7 +713,7 @@ export function PantrySection({
                               }
                               className="rounded border border-[var(--border-subtle)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--primary-forest)] hover:bg-[var(--sage-soft)]"
                             >
-                              Still usable
+                              {t('pantry.stillUsable')}
                             </button>
                           )}
                         </div>
@@ -678,10 +731,10 @@ export function PantrySection({
                           value={editQtyStr}
                           onChange={(e) => setEditQtyStr(e.target.value)}
                           className="w-20 bg-transparent px-2.5 py-1 text-xs text-[var(--text-charcoal)] focus:outline-none"
-                          aria-label={`Edit quantity for ${info?.name ?? item.ingredientId}`}
+                          aria-label={`${t('pantry.quantity')} ${displayName}`}
                         />
                         <span className="border-l border-[var(--border-subtle)] bg-[var(--bg-warm)] px-2 py-1 text-[11px] text-[var(--text-muted)]">
-                          {item.unit}
+                          {t(`unit.${item.unit}` as TranslationKey)}
                         </span>
                       </div>
 
@@ -689,35 +742,35 @@ export function PantrySection({
                         value={editPriority}
                         onChange={(e) => setEditPriority(e.target.value as Priority)}
                         className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text-charcoal)]"
-                        aria-label={`Edit priority for ${info?.name ?? item.ingredientId}`}
+                        aria-label={`${t('pantry.priority')} ${displayName}`}
                       >
-                        <option value="Normal">Normal</option>
-                        <option value="Soon">Soon</option>
-                        <option value="Today">Today</option>
+                        <option value="Normal">{t('common.normal')}</option>
+                        <option value="Soon">{t('common.soon')}</option>
+                        <option value="Today">{t('common.today')}</option>
                       </select>
 
                       <input
                         type="date"
                         value={editExpiry}
                         onChange={(e) => setEditExpiry(e.target.value)}
-                        aria-label={`Edit expiry date for ${info?.name ?? item.ingredientId}`}
+                        aria-label={`${t('pantry.expiryOptional')} ${displayName}`}
                         className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text-charcoal)]"
                       />
 
                       <button
                         type="button"
                         onClick={() => saveEdit(item.ingredientId)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-2.5 py-1 text-xs font-medium text-white hover:bg-[var(--primary-forest-dark)]"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-2.5 py-1 text-xs font-medium text-white hover:bg-[var(--primary-forest-dark)]"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        <span>Save</span>
+                        <span>{t('common.save')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text-muted)]"
+                        className="min-h-[36px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text-muted)]"
                       >
-                        Cancel
+                        {t('common.cancel')}
                       </button>
                     </div>
                   ) : (
@@ -732,13 +785,13 @@ export function PantrySection({
                                 item.unit === 'piece' ? -1 : -25
                               )
                             }
-                            className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
-                            aria-label={`Decrease ${info?.name ?? item.ingredientId}`}
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center p-1.5 text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
+                            aria-label={`- ${displayName}`}
                           >
                             <Minus className="h-3 w-3" />
                           </button>
                           <span className="px-2 text-xs font-semibold text-[var(--text-charcoal)]">
-                            {item.quantity} {item.unit}
+                            {item.quantity} {t(`unit.${item.unit}` as TranslationKey)}
                           </span>
                           <button
                             type="button"
@@ -748,8 +801,8 @@ export function PantrySection({
                                 item.unit === 'piece' ? 1 : 25
                               )
                             }
-                            className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
-                            aria-label={`Increase ${info?.name ?? item.ingredientId}`}
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center p-1.5 text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
+                            aria-label={`+ ${displayName}`}
                           >
                             <Plus className="h-3 w-3" />
                           </button>
@@ -757,28 +810,28 @@ export function PantrySection({
                       )}
                       {!onAdjustQuantity && (
                         <span className="text-sm font-medium text-[var(--text-charcoal)]">
-                          {item.quantity} {item.unit}
+                          {item.quantity} {t(`unit.${item.unit}` as TranslationKey)}
                         </span>
                       )}
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${PRIORITY_STYLES[item.priority]}`}
                       >
-                        {item.priority}
+                        {t(`common.${item.priority.toLowerCase()}` as TranslationKey)}
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => startEdit(item)}
-                          className="rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-warm)] hover:text-[var(--text-charcoal)]"
-                          aria-label={`Edit ${info?.name ?? item.ingredientId}`}
+                          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-warm)] hover:text-[var(--text-charcoal)]"
+                          aria-label={`${t('common.edit')} ${displayName}`}
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setPendingDeleteId(item.ingredientId)}
-                          className="rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
-                          aria-label={`Remove ${info?.name ?? item.ingredientId}`}
+                          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
+                          aria-label={`${t('common.remove')} ${displayName}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -808,12 +861,7 @@ export function PantrySection({
           className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2.5 text-xs"
         >
           <span className="text-[var(--text-charcoal)]">
-            Removed{' '}
-            <strong>
-              {INGREDIENT_BY_ID.get(lastRemovedItem.ingredientId)?.name ??
-                lastRemovedItem.ingredientId}
-            </strong>{' '}
-            from pantry.
+            {t('pantry.removedToast', { name: lastRemovedName })}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -824,13 +872,13 @@ export function PantrySection({
               }}
               className="font-semibold text-[var(--link-forest)] underline-offset-4 hover:underline"
             >
-              Undo
+              {t('common.undo')}
             </button>
             <button
               type="button"
               onClick={() => setLastRemovedItem(null)}
               className="p-1 text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
-              aria-label="Dismiss undo notice"
+              aria-label={t('common.dismiss')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -840,13 +888,9 @@ export function PantrySection({
 
       <ConfirmDialog
         open={Boolean(pendingDeleteId)}
-        title="Remove ingredient from pantry?"
-        description={`Remove ${
-          pendingDeleteId
-            ? INGREDIENT_BY_ID.get(pendingDeleteId)?.name ?? pendingDeleteId
-            : ''
-        } from your pantry?`}
-        confirmLabel="Remove"
+        title={t('pantry.removeConfirmTitle')}
+        description={t('pantry.removeConfirmDesc', { name: pendingDeleteName })}
+        confirmLabel={t('common.remove')}
         destructive
         onConfirm={() => {
           if (pendingDeleteId) {

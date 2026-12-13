@@ -67,6 +67,7 @@ export interface CookingPreferences {
   cuisine?: CuisinePreference;
   defaultServings?: number;
   masalaBox?: string[];
+  uiLanguage?: UiLanguage;
 }
 
 interface RecipeIngredientInput {
@@ -278,13 +279,16 @@ export interface SavedRecipeRecord {
   lastCookedAt?: string;
 }
 
-export type ActivityType =
-  | 'recipe_generated'
-  | 'recipe_saved'
-  | 'ingredient_added'
-  | 'pantry_updated'
-  | 'data_exported'
-  | 'data_imported';
+export const ACTIVITY_TYPES = [
+  'recipe_generated',
+  'recipe_saved',
+  'ingredient_added',
+  'pantry_updated',
+  'data_exported',
+  'data_imported',
+] as const;
+
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 export interface ActivityRecord {
   id: string;
@@ -334,6 +338,8 @@ export interface PlannedMeal {
   addedAt: string;
 }
 
+export type UiLanguage = 'en' | 'ta' | 'hi' | 'te' | 'ml' | 'kn';
+
 export interface UserBackupPayload {
   schemaVersion: 1;
   exportedAt: string;
@@ -345,4 +351,5 @@ export interface UserBackupPayload {
   mealPlan?: PlannedMeal[];
   activityLog: ActivityRecord[];
   themeMode: ThemeMode;
+  uiLanguage?: UiLanguage;
 }

@@ -30,7 +30,11 @@ import {
 import { useAppStore } from '@/components/AppStoreProvider';
 import { CookingModeModal } from '@/components/CookingModeModal';
 import { WatchAndCook } from '@/components/WatchAndCook';
-import { getDefaultPurchaseQuantity } from '@/lib/ingredients/dictionary';
+import {
+  getDefaultPurchaseQuantity,
+  getLocalizedIngredientName,
+  INGREDIENT_BY_ID,
+} from '@/lib/ingredients/dictionary';
 import { getIngredientSubstitutions } from '@/lib/ingredients/substitutions';
 import { normalizeRecipeName } from '@/lib/recipes/ranking';
 import { getRecipeVisual } from '@/lib/recipes/visuals';
@@ -51,6 +55,7 @@ import {
   RequestedDishResult,
   ValidatedRecipeEntry,
 } from '@/lib/types';
+import { TranslationKey } from '@/lib/i18n/types';
 
 interface ResultsSectionProps {
   result: GenerateRecipesResponse | null;
@@ -59,6 +64,16 @@ interface ResultsSectionProps {
   laneBLoading?: boolean;
 }
 
+const DAYS: DayOfWeek[] = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
 export function ResultsSection({
   result,
   requestedDish,
@@ -66,6 +81,8 @@ export function ResultsSection({
   laneBLoading = false,
 }: ResultsSectionProps) {
   const {
+    uiLanguage,
+    t,
     pantry,
     preferences,
     saveRecipe,
@@ -94,39 +111,44 @@ export function ResultsSection({
   const [planSlot, setPlanSlot] = useState<MealSlotType>('lunch');
   const [recipeTab, setRecipeTab] = useState<'all' | 'cook_now' | 'buy_one'>('all');
 
+  const localizeById = (ingredientId: string, fallbackName: string) => {
+    const info = INGREDIENT_BY_ID.get(ingredientId);
+    return info ? getLocalizedIngredientName(info, uiLanguage) : fallbackName;
+  };
+
   const buildPickReason = (entry: ValidatedRecipeEntry): string => {
     const todayUsed = entry.validation.usedIngredients
       .filter((u) => u.priority === 'Today')
-      .map((u) => u.name);
+      .map((u) => localizeById(u.ingredientId, u.name));
     const soonUsed = entry.validation.usedIngredients
       .filter((u) => u.priority === 'Soon')
-      .map((u) => u.name);
+      .map((u) => localizeById(u.ingredientId, u.name));
     const pantryUsed = entry.validation.usedIngredients
       .filter((u) => !u.isStapleAssumed)
-      .map((u) => u.name);
+      .map((u) => localizeById(u.ingredientId, u.name));
 
     const highlight =
-      todayUsed[0] ?? soonUsed[0] ?? pantryUsed[0] ?? 'your pantry';
+      todayUsed[0] ?? soonUsed[0] ?? pantryUsed[0] ?? '';
     const missingCount = entry.validation.missingIngredients.length;
     if (missingCount === 0) {
-      return `Uses your ${highlight.toLowerCase()}, nothing to buy`;
+      return highlight ? `${highlight} · ${t('results.noneReady')}` : t('results.noneReady');
     }
     if (missingCount === 1) {
-      return `Uses your ${highlight.toLowerCase()}; buy 1 item (${entry.validation.missingIngredients[0].name})`;
+      const m = entry.validation.missingIngredients[0];
+      const mName = localizeById(m.ingredientId, m.name);
+      return `${t('results.tabBuyOne', { count: 1 })} (${mName})`;
     }
-    return `Uses your ${highlight.toLowerCase()}; ${missingCount} items to buy`;
+    return `${t('results.missingLabel')} ${missingCount}`;
   };
 
   const buildWhatsAppRecipeUrl = (c: RecipeCandidate): string => {
     const lines = [
-      `*${c.name}* (${c.servings} servings, ~${c.cookingMinutes} min)`,
+      `*${c.name}* (${c.servings} ${t('common.servings', { count: c.servings })}, ~${c.cookingMinutes}m)`,
       '',
-      'Ingredients:',
       ...c.ingredients.map(
         (i) => `- ${i.ingredientName.replace(/_/g, ' ')}: ${i.quantity} ${i.unit}`
       ),
       '',
-      'Steps:',
       ...c.steps.map((s, idx) => `${idx + 1}. ${s}`),
     ];
     return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
@@ -139,16 +161,16 @@ export function ResultsSection({
   const copyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      showToast(`${label} copied to clipboard.`);
+      showToast(`${label} ✓`);
     } catch {
       showToast('Clipboard copy failed.');
     }
   };
 
   const shareCandidate = async (c: RecipeCandidate) => {
-    const summary = `${c.name} (${c.servings} servings, ~${c.cookingMinutes} min)\n\nIngredients:\n${c.ingredients
+    const summary = `${c.name} (${t('common.servings', { count: c.servings })}, ~${c.cookingMinutes}m)\n\n${c.ingredients
       .map((i) => `- ${i.ingredientName}: ${i.quantity} ${i.unit}`)
-      .join('\n')}\n\nSteps:\n${c.steps
+      .join('\n')}\n\n${c.steps
       .map((s, idx) => `${idx + 1}. ${s}`)
       .join('\n')}`;
 
@@ -160,7 +182,7 @@ export function ResultsSection({
         // Fallback to clipboard
       }
     }
-    await copyText(summary, 'Recipe');
+    await copyText(summary, c.name);
   };
 
   const renderVisual = (name: string) => {
@@ -227,7 +249,9 @@ export function ResultsSection({
                 />
                 <div>
                   <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-                    Your dish{requestedDish.dishName ? `: ${requestedDish.dishName}` : ''} was blocked by your restrictions
+                    {t('results.dishBlocked', {
+                      name: requestedDish.dishName ? `: ${requestedDish.dishName}` : '',
+                    })}
                   </h2>
                   <p className="mt-1 text-xs leading-relaxed text-[var(--badge-danger-text)]">
                     {requestedDish.blockReason}
@@ -251,14 +275,14 @@ export function ResultsSection({
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-full bg-[var(--badge-warn-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--badge-warn-text)]">
                           <Sparkles className="h-3 w-3" aria-hidden="true" />
-                          <span>Original recipe (AI-written)</span>
+                          <span>{t('results.originalBadge')}</span>
                         </span>
                         <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-0.5 text-[11px] text-[var(--text-muted)]">
-                          Not checked against your pantry
+                          {t('results.notCheckedPantry')}
                         </span>
                         {requestedDish.provider === 'groq' && (
                           <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-0.5 text-[11px] text-[var(--text-muted)]">
-                            Generated with the backup AI (Groq)
+                            {t('results.backupAi')}
                           </span>
                         )}
                       </div>
@@ -270,8 +294,8 @@ export function ResultsSection({
                             ? removeSavedRecipe(origSig)
                             : saveOriginalDish(orig)
                         }
-                        className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-2 text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
-                        aria-label={savedOrig ? 'Remove from saved' : 'Save recipe'}
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-2 text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                        aria-label={savedOrig ? t('results.removeSaved') : t('results.saveRecipe')}
                       >
                         {savedOrig ? (
                           <BookmarkCheck className="h-4 w-4 text-[var(--primary-forest)]" />
@@ -282,7 +306,7 @@ export function ResultsSection({
                     </div>
 
                     <h2 className="font-editorial mt-3 text-2xl text-[var(--text-charcoal)]">
-                      Your dish: {orig.name}
+                      {t('results.yourDish', { name: orig.name })}
                     </h2>
                     {orig.nameTa && (
                       <p className="text-xs text-[var(--text-muted)]">
@@ -296,15 +320,15 @@ export function ResultsSection({
                     <div className="mt-3 flex flex-wrap gap-2 text-xs">
                       <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1">
                         <Clock className="h-3.5 w-3.5 text-[var(--primary-forest)]" />
-                        <span>{orig.cookingMinutes}m (AI-est.)</span>
+                        <span>{t('common.minutesShort', { count: orig.cookingMinutes })}</span>
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1">
                         <Users className="h-3.5 w-3.5 text-[var(--primary-forest)]" />
-                        <span>{orig.servings} servings</span>
+                        <span>{t('common.servings', { count: orig.servings })}</span>
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1">
                         <Flame className="h-3.5 w-3.5 text-[var(--accent-turmeric)]" />
-                        <span>{orig.maxConcurrentBurners} burner (AI-decl.)</span>
+                        <span>{t('prefs.burnerCount', { count: orig.maxConcurrentBurners })}</span>
                       </span>
                     </div>
 
@@ -318,16 +342,18 @@ export function ResultsSection({
                     <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-3 text-xs">
                         <p className="font-semibold text-[var(--text-charcoal)]">
-                          Ingredients needed ({requestedDish.ingredientStatus.length})
+                          {t('results.ingredientsNeeded', { count: requestedDish.ingredientStatus.length })}
                         </p>
                         <ul className="mt-1.5 space-y-1">
                           {requestedDish.ingredientStatus.map((ing, i) => (
                             <li key={i} className="flex justify-between gap-2">
                               <span className="text-[var(--text-charcoal)]">
-                                {ing.ingredientName}
+                                {ing.canonicalId
+                                  ? localizeById(ing.canonicalId, ing.ingredientName)
+                                  : ing.ingredientName}
                                 {ing.status === 'other' && (
                                   <span className="ml-1 text-[10px] text-[var(--text-muted)]">
-                                    (other item)
+                                    {t('results.otherItem')}
                                   </span>
                                 )}
                               </span>
@@ -342,10 +368,10 @@ export function ResultsSection({
                               >
                                 {ing.quantity} {ing.unit} •{' '}
                                 {ing.status === 'have'
-                                  ? 'Have'
+                                  ? t('results.statusHave')
                                   : ing.status === 'short'
-                                    ? `Short ${ing.shortfall}`
-                                    : 'Missing'}
+                                    ? t('results.statusShort', { amount: ing.shortfall ?? 0 })
+                                    : t('results.statusMissing')}
                               </span>
                             </li>
                           ))}
@@ -354,7 +380,7 @@ export function ResultsSection({
 
                       <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-3 text-xs">
                         <p className="font-semibold text-[var(--text-charcoal)]">
-                          Steps ({orig.steps.length})
+                          {t('results.stepsCount', { count: orig.steps.length })}
                         </p>
                         <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[var(--text-muted)]">
                           {orig.steps.map((s, i) => (
@@ -370,10 +396,10 @@ export function ResultsSection({
                         onClick={() =>
                           setCookingTarget({ recipe: orig, signature: origSig })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
                       >
                         <Play className="h-3.5 w-3.5" />
-                        <span>Cook this dish</span>
+                        <span>{t('results.cookThisDish')}</span>
                       </button>
 
                       {laneAMissingItems.length > 0 && (
@@ -392,11 +418,11 @@ export function ResultsSection({
                               }))
                             )
                           }
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-3.5 py-2 text-xs font-semibold text-white"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-3.5 py-2 text-xs font-semibold text-white"
                         >
                           <ShoppingCart className="h-3.5 w-3.5" />
                           <span>
-                            Add missing to Shopping List ({laneAMissingItems.length})
+                            {t('results.addMissingShopping', { count: laneAMissingItems.length })}
                           </span>
                         </button>
                       )}
@@ -404,10 +430,10 @@ export function ResultsSection({
                       <button
                         type="button"
                         onClick={() => void shareCandidate(orig)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)]"
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)]"
                       >
                         <Share2 className="h-3.5 w-3.5" />
-                        <span>Share</span>
+                        <span>{t('common.share')}</span>
                       </button>
                     </div>
 
@@ -445,7 +471,7 @@ export function ResultsSection({
               />
               <div className="flex-1 space-y-2.5">
                 <h2 className="text-sm font-semibold text-[var(--text-charcoal)]">
-                  About your request
+                  {t('results.aboutRequest')}
                 </h2>
                 {result.requestAnalysis.message && (
                   <p className="text-xs leading-relaxed text-[var(--text-muted)]">
@@ -454,7 +480,7 @@ export function ResultsSection({
                 )}
                 {result.requestAnalysis.conflicts.length > 0 && (
                   <p className="text-xs font-medium text-[var(--badge-danger-text)]">
-                    Your diet, allergy, and excluded-ingredient settings were strictly respected.
+                    {t('results.rulesRespected')}
                   </p>
                 )}
                 {result.requestAnalysis.missing.length > 0 && (
@@ -471,10 +497,10 @@ export function ResultsSection({
                           }))
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[var(--primary-forest-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary-forest)]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[var(--primary-forest-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary-forest)]"
                     >
                       <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Add missing to Shopping List</span>
+                      <span>{t('results.addMissingBtn')}</span>
                     </button>
                   </div>
                 )}
@@ -510,11 +536,10 @@ export function ResultsSection({
               <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-turmeric)]" aria-hidden="true" />
               <div>
                 <p className="font-medium">
-                  Curated fallback recipes checked and shown
+                  {t('results.fallbackTitle')}
                 </p>
                 <p className="mt-0.5 text-xs">
-                  {result.errorMessage ||
-                    'AI generation did not fill all 3 slots, so UseFirst checked curated fallback recipes through the exact same validation engine.'}
+                  {result.errorMessage || t('results.fallbackDesc')}
                 </p>
               </div>
             </div>
@@ -545,21 +570,21 @@ export function ResultsSection({
                     id="results-heading"
                     className="font-editorial text-2xl text-[var(--text-charcoal)]"
                   >
-                    Cook with what you have ({result.accepted.length})
+                    {t('results.cookWithWhatYouHave', { count: result.accepted.length })}
                   </h2>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Ingredient Rescue Score — coverage-based ranking
+                    {t('results.rescueSubtitle')}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {result.provider === 'groq' && (
                     <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1 text-xs text-[var(--text-muted)]">
-                      Generated with the backup AI (Groq)
+                      {t('results.backupAi')}
                     </span>
                   )}
                   {result.callsMade > 0 && (
                     <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--text-muted)]">
-                      AI calls used: {result.callsMade} / 2
+                      {t('results.aiCallsUsed', { count: result.callsMade })}
                     </span>
                   )}
                 </div>
@@ -569,9 +594,9 @@ export function ResultsSection({
               <div className="mb-4 flex flex-wrap gap-2">
                 {(
                   [
-                    { key: 'all', label: `All (${result.accepted.length})` },
-                    { key: 'cook_now', label: `Cook now (${cookNowCount})` },
-                    { key: 'buy_one', label: `Buy 1 item (${buyOneCount})` },
+                    { key: 'all', label: t('results.tabAll', { count: result.accepted.length }) },
+                    { key: 'cook_now', label: t('results.tabCookNow', { count: cookNowCount }) },
+                    { key: 'buy_one', label: t('results.tabBuyOne', { count: buyOneCount }) },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -579,7 +604,7 @@ export function ResultsSection({
                     type="button"
                     onClick={() => setRecipeTab(tab.key)}
                     aria-pressed={recipeTab === tab.key}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                    className={`min-h-[38px] rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                       recipeTab === tab.key
                         ? 'border-[var(--primary-forest)] bg-[var(--primary-forest)] text-white'
                         : 'border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
@@ -592,7 +617,7 @@ export function ResultsSection({
 
               {visibleEntries.length === 0 ? (
                 <div className="border-t border-b border-[var(--border-subtle)] py-6 text-center text-xs text-[var(--text-muted)]">
-                  No recipes match this filter tab. Switch to &ldquo;All&rdquo; to view every suggestion.
+                  {t('results.noTabMatch')}
                 </div>
               ) : (
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -609,9 +634,9 @@ export function ResultsSection({
                   );
                   const usedNames = validation.usedIngredients
                     .filter((u) => !u.isStapleAssumed)
-                    .map((u) => u.name);
+                    .map((u) => localizeById(u.ingredientId, u.name));
                   const missingNames = validation.missingIngredients.map(
-                    (m) => m.name
+                    (m) => localizeById(m.ingredientId, m.name)
                   );
 
                   return (
@@ -630,11 +655,11 @@ export function ResultsSection({
                                   ? removeSavedRecipe(normalizedSignature)
                                   : saveRecipe(entry)
                               }
-                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full bg-[var(--surface)]/90 p-2 text-[var(--text-charcoal)] backdrop-blur transition hover:scale-105"
+                              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full bg-[var(--surface)]/90 p-2 text-[var(--text-charcoal)] backdrop-blur transition hover:scale-105"
                               aria-label={
-                                saved ? 'Remove from saved' : 'Save recipe'
+                                saved ? t('results.removeSaved') : t('results.saveRecipe')
                               }
-                              title={saved ? 'Saved' : 'Save recipe'}
+                              title={saved ? t('results.removeSaved') : t('results.saveRecipe')}
                             >
                               {saved ? (
                                 <BookmarkCheck className="h-4 w-4 text-[var(--primary-forest)]" />
@@ -648,8 +673,8 @@ export function ResultsSection({
                                 onClick={() =>
                                   toggleFavouriteRecipe(normalizedSignature)
                                 }
-                                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full bg-[var(--surface)]/90 p-2 text-[var(--text-charcoal)] backdrop-blur transition hover:scale-105"
-                                aria-label="Toggle favourite"
+                                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full bg-[var(--surface)]/90 p-2 text-[var(--text-charcoal)] backdrop-blur transition hover:scale-105"
+                                aria-label={t('results.toggleFavourite')}
                               >
                                 <Heart
                                   className={`h-4 w-4 ${
@@ -666,7 +691,7 @@ export function ResultsSection({
                         <div className="flex flex-wrap items-center gap-2 text-[11px]">
                           <span className="inline-flex items-center gap-1 font-medium text-[var(--badge-passed-text)]">
                             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Passed UseFirst checks</span>
+                            <span>{t('results.passedChecks')}</span>
                           </span>
                           {result.requestAnalysis?.kind === 'specific' && (
                             <span
@@ -676,12 +701,12 @@ export function ResultsSection({
                                   : 'text-[var(--text-muted)]'
                               }
                             >
-                              · {entry.isClosestToRequest ? 'Closest to request' : 'Alternative'}
+                              · {entry.isClosestToRequest ? t('results.closestToRequest') : t('results.alternative')}
                             </span>
                           )}
                           {source === 'fallback' && (
                             <span className="text-[var(--text-muted)]">
-                              · Curated fallback
+                              · {t('results.curatedFallback')}
                             </span>
                           )}
                         </div>
@@ -700,14 +725,14 @@ export function ResultsSection({
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
                           <span className="inline-flex items-center gap-1 text-[var(--text-charcoal)]">
                             <Clock className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
-                            <span>{candidate.cookingMinutes}m</span>
+                            <span>{t('common.minutesShort', { count: candidate.cookingMinutes })}</span>
                           </span>
                           <span className="font-semibold text-[var(--badge-passed-text)]">
-                            Score {score.total}/100
+                            {t('results.scoreLabel', { score: score.total })}
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{preferences.defaultServings ?? candidate.servings} servings</span>
+                            <span>{t('common.servings', { count: preferences.defaultServings ?? candidate.servings })}</span>
                           </span>
                           {typeof savedRecord?.rating === 'number' && (
                             <span className="inline-flex items-center gap-1 font-semibold text-[var(--text-charcoal)]">
@@ -729,12 +754,12 @@ export function ResultsSection({
 
                         <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3 text-xs">
                           <p className="text-[var(--text-charcoal)]">
-                            <span className="font-medium text-[var(--text-muted)]">Used: </span>
-                            {usedNames.length > 0 ? usedNames.join(', ') : 'Basic pantry staples'}
+                            <span className="font-medium text-[var(--text-muted)]">{t('results.usedLabel')} </span>
+                            {usedNames.length > 0 ? usedNames.join(', ') : t('results.basicStaples')}
                           </p>
                           <p className="text-[var(--text-charcoal)]">
-                            <span className="font-medium text-[var(--text-muted)]">Missing: </span>
-                            {missingNames.length > 0 ? missingNames.join(', ') : 'None — ready to cook'}
+                            <span className="font-medium text-[var(--text-muted)]">{t('results.missingLabel')} </span>
+                            {missingNames.length > 0 ? missingNames.join(', ') : t('results.noneReady')}
                           </p>
                         </div>
                       </div>
@@ -749,10 +774,10 @@ export function ResultsSection({
                             })
                           }
                           className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-forest)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--primary-forest-dark)]"
-                          title="Open step-by-step Cooking Mode"
+                          title={t('results.openCookingMode')}
                         >
                           <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Cook</span>
+                          <span>{t('common.cook')}</span>
                         </button>
                         <button
                           type="button"
@@ -763,15 +788,15 @@ export function ResultsSection({
                           className="inline-flex min-h-[44px] items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-[var(--link-forest)] underline-offset-4 transition hover:underline"
                         >
                           <ChefHat className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Details</span>
+                          <span>{t('common.details')}</span>
                         </button>
                         <a
                           href={buildWhatsAppRecipeUrl(candidate)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[#1E7E45] transition hover:opacity-80"
-                          aria-label={`Share ${candidate.name} on WhatsApp`}
-                          title="Share on WhatsApp"
+                          aria-label={`${t('results.shareWhatsApp')} - ${candidate.name}`}
+                          title={t('results.shareWhatsApp')}
                         >
                           <MessageCircle className="h-4 w-4" />
                         </a>
@@ -779,8 +804,8 @@ export function ResultsSection({
                           type="button"
                           onClick={() => void shareCandidate(candidate)}
                           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--text-muted)] transition hover:text-[var(--text-charcoal)]"
-                          aria-label={`Share ${candidate.name}`}
-                          title="Share recipe"
+                          aria-label={`${t('common.share')} ${candidate.name}`}
+                          title={t('common.share')}
                         >
                           <Share2 className="h-4 w-4" />
                         </button>
@@ -800,10 +825,10 @@ export function ResultsSection({
                 <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-[var(--badge-danger-text)]" aria-hidden="true" />
                 <div>
                   <h2 className="text-lg font-semibold text-[var(--text-charcoal)]">
-                    No pantry recipe passed all your selected constraints.
+                    {t('results.noValidTitle')}
                   </h2>
                   <p className="mt-1 text-sm text-[var(--text-muted)]">
-                    UseFirst never weakens your allergy, diet, or Today priority settings.
+                    {t('results.noValidSubtitle')}
                   </p>
                   {result.blockingSummary &&
                     result.blockingSummary.length > 0 && (
@@ -823,11 +848,11 @@ export function ResultsSection({
               <div className="flex items-center gap-2">
                 <ShieldX className="h-5 w-5 text-[var(--badge-danger-text)]" aria-hidden="true" />
                 <h3 className="text-base font-semibold text-[var(--text-charcoal)]">
-                  Rejected candidates ({result.rejected.length})
+                  {t('results.rejectedTitle', { count: result.rejected.length })}
                 </h3>
               </div>
               <p className="mt-1 text-xs text-[var(--text-muted)]">
-                Every candidate below was checked by our deterministic backend engine and rejected before recommendation.
+                {t('results.rejectedSubtitle')}
               </p>
 
               <div className="mt-4 space-y-3">
@@ -841,11 +866,11 @@ export function ResultsSection({
                         {rej.candidate.name || 'Unnamed candidate'}
                       </div>
                       <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                        {rej.attempt > 0 ? `Attempt ${rej.attempt}` : 'Pre-check'}
+                        {rej.attempt > 0 ? `#${rej.attempt}` : 'Pre-check'}
                       </span>
                     </div>
                     <p className="mt-1 text-xs font-medium text-[var(--badge-danger-text)]">
-                      This recipe did not pass your checks.
+                      {t('results.didNotPass')}
                     </p>
 
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -886,11 +911,11 @@ export function ResultsSection({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--badge-passed-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--badge-passed-text)]">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    <span>Passed UseFirst ingredient and preference checks.</span>
+                    <span>{t('results.passedChecks')}</span>
                   </span>
                   {selectedRecipe.source === 'fallback' && (
                     <span className="rounded-full bg-[var(--badge-warn-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--badge-warn-text)]">
-                      Curated fallback recipe
+                      {t('results.curatedFallback')}
                     </span>
                   )}
                 </div>
@@ -909,8 +934,8 @@ export function ResultsSection({
               <button
                 type="button"
                 onClick={() => setSelectedRecipe(null)}
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--text-charcoal)]"
-                aria-label="Close recipe details"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--text-charcoal)]"
+                aria-label={t('common.close')}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -921,26 +946,26 @@ export function ResultsSection({
                 {selectedRecipe.candidate.description}
               </p>
 
-              {/* One-tap recipe tweaks (re-validated deterministically) */}
+              {/* One-tap recipe tweaks */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="mr-1 text-[11px] font-medium text-[var(--text-muted)]">
-                  Quick tweaks:
+                  {t('results.quickTweaks')}
                 </span>
                 {(
                   [
-                    { key: 'less_spicy', label: 'Less spicy' },
-                    { key: 'no_onion_garlic', label: 'No onion/garlic' },
-                    { key: 'kid_friendly', label: 'Kid friendly' },
-                    { key: 'use_leftover_rice', label: 'Use leftover rice' },
+                    { key: 'less_spicy', label: t('results.tweakLessSpicy') },
+                    { key: 'no_onion_garlic', label: t('results.tweakNoOnionGarlic') },
+                    { key: 'kid_friendly', label: t('results.tweakKidFriendly') },
+                    { key: 'use_leftover_rice', label: t('results.tweakLeftoverRice') },
                   ] as { key: RecipeTweakType; label: string }[]
-                ).map((t) => (
+                ).map((tw) => (
                   <button
-                    key={t.key}
+                    key={tw.key}
                     type="button"
                     onClick={() => {
                       const tweaked = applyRecipeTweak(
                         selectedRecipe.candidate,
-                        t.key,
+                        tw.key,
                         pantry,
                         preferences
                       );
@@ -950,17 +975,17 @@ export function ResultsSection({
                           candidate: tweaked.candidate,
                           validation: tweaked.validation,
                         });
-                        showToast(`Applied "${t.label}" and re-checked.`);
+                        showToast(`${tw.label} ✓`);
                       } else {
                         showToast(
                           tweaked.validation.humanReadableExplanation[0] ??
-                            `Cannot apply "${t.label}" with your current pantry/rules.`
+                            `${tw.label} — ${t('results.didNotPass')}`
                         );
                       }
                     }}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-charcoal)] hover:border-[var(--primary-forest)] hover:bg-[var(--sage-soft)]"
+                    className="min-h-[36px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-charcoal)] hover:border-[var(--primary-forest)] hover:bg-[var(--sage-soft)]"
                   >
-                    {t.label}
+                    {tw.label}
                   </button>
                 ))}
               </div>
@@ -974,26 +999,26 @@ export function ResultsSection({
                     setSelectedRecipe(null);
                     setCookingTarget({ recipe: c, signature: sig });
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--primary-forest-dark)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--primary-forest-dark)]"
                 >
                   <Play className="h-3.5 w-3.5" />
-                  <span>Open Cooking Mode</span>
+                  <span>{t('results.openCookingMode')}</span>
                 </button>
                 <a
                   href="#modal-watch-and-cook"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
                 >
                   <Video className="h-3.5 w-3.5 text-[var(--primary-forest)]" />
-                  <span>Watch &amp; Cook video</span>
+                  <span>{t('results.watchAndCookVideo')}</span>
                 </a>
                 <a
                   href={buildWhatsAppRecipeUrl(selectedRecipe.candidate)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[#1E7E45] hover:bg-[var(--bg-warm)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[#1E7E45] hover:bg-[var(--bg-warm)]"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
-                  <span>Share to WhatsApp</span>
+                  <span>{t('results.shareWhatsApp')}</span>
                 </a>
                 <button
                   type="button"
@@ -1002,13 +1027,13 @@ export function ResultsSection({
                       selectedRecipe.candidate.ingredients
                         .map((i) => `${i.ingredientName}: ${i.quantity} ${i.unit}`)
                         .join('\n'),
-                      'Ingredients'
+                      t('results.copyIngredients')
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
                 >
                   <Copy className="h-3.5 w-3.5" />
-                  <span>Copy ingredients</span>
+                  <span>{t('results.copyIngredients')}</span>
                 </button>
                 <button
                   type="button"
@@ -1017,37 +1042,36 @@ export function ResultsSection({
                       selectedRecipe.candidate.steps
                         .map((s, i) => `${i + 1}. ${s}`)
                         .join('\n'),
-                      'Instructions'
+                      t('results.copySteps')
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
                 >
                   <Copy className="h-3.5 w-3.5" />
-                  <span>Copy steps</span>
+                  <span>{t('results.copySteps')}</span>
                 </button>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap gap-2">
                   <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
-                    Time: <strong>{selectedRecipe.candidate.cookingMinutes} min (AI-est.)</strong>
+                    <strong>{t('common.minutes', { count: selectedRecipe.candidate.cookingMinutes })}</strong>
                   </span>
                   <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
-                    Burners: <strong>{selectedRecipe.candidate.maxConcurrentBurners}</strong>
+                    <strong>{t('prefs.burnerCount', { count: selectedRecipe.candidate.maxConcurrentBurners })}</strong>
                   </span>
                   <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5">
-                    Equipment: <strong>{selectedRecipe.candidate.requiredEquipment.join(', ')}</strong>
+                    <strong>{selectedRecipe.candidate.requiredEquipment.join(', ')}</strong>
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5" aria-label="Scale servings">
-                  <span className="text-[var(--text-muted)]">Servings:</span>
+                <div className="flex items-center gap-1.5" aria-label={t('common.servings', { count: targetServings })}>
                   {SERVING_MULTIPLIER_OPTIONS.map((srv) => (
                     <button
                       key={srv}
                       type="button"
                       onClick={() => setTargetServings(srv)}
-                      className={`min-h-[30px] rounded-lg border px-2.5 py-1 font-semibold transition ${
+                      className={`min-h-[36px] min-w-[36px] rounded-lg border px-2.5 py-1 font-semibold transition ${
                         targetServings === srv
                           ? 'border-[var(--primary-forest)] bg-[var(--primary-forest)] text-white'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-charcoal)]'
@@ -1062,7 +1086,7 @@ export function ResultsSection({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                    Ingredients from your pantry &amp; staples ({targetServings} servings)
+                    {t('results.pantryIngredients', { count: targetServings })}
                   </h3>
                   <button
                     type="button"
@@ -1076,10 +1100,10 @@ export function ResultsSection({
                         signature: selectedRecipe.validation.normalizedSignature,
                       });
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
                   >
                     <Play className="h-3 w-3" aria-hidden="true" />
-                    <span>Cook ({targetServings} servings)</span>
+                    <span>{t('common.cook')} ({t('common.servings', { count: targetServings })})</span>
                   </button>
                 </div>
                 <ul className="mt-2 divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)]">
@@ -1089,15 +1113,16 @@ export function ResultsSection({
                       className="flex items-center justify-between px-3.5 py-2 text-xs"
                     >
                       <span className="font-medium text-[var(--text-charcoal)]">
-                        {ing.name}
+                        {localizeById(ing.ingredientId, ing.name)}
                         {ing.isStapleAssumed && (
                           <span className="ml-1.5 text-[var(--text-muted)]">
-                            (Assumed staple)
+                            {t('results.assumedStaple')}
                           </span>
                         )}
                       </span>
                       <span className="text-[var(--text-charcoal)]">
-                        {scaleIngredientQuantity(ing.required, targetServings, 2)} {ing.unit}
+                        {scaleIngredientQuantity(ing.required, targetServings, 2)}{' '}
+                        {t(`unit.${ing.unit}` as TranslationKey)}
                       </span>
                     </li>
                   ))}
@@ -1108,7 +1133,7 @@ export function ResultsSection({
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--badge-warn-text)]">
-                      Missing ingredient checklist (mark as purchased)
+                      {t('results.missingChecklist')}
                     </h3>
                     <button
                       type="button"
@@ -1122,10 +1147,10 @@ export function ResultsSection({
                           }))
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-turmeric)] px-2.5 py-1 text-[11px] font-semibold text-white"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[var(--accent-turmeric)] px-2.5 py-1 text-[11px] font-semibold text-white"
                     >
                       <ShoppingCart className="h-3 w-3" />
-                      <span>Add all to Shopping List</span>
+                      <span>{t('results.addAllShopping')}</span>
                     </button>
                   </div>
                   <ul className="mt-2 divide-y divide-[var(--badge-warn-border)] rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)]">
@@ -1149,23 +1174,22 @@ export function ResultsSection({
                                 className="h-4 w-4 rounded accent-[var(--primary-forest)]"
                               />
                               <span className={checked ? 'line-through opacity-70' : 'font-medium'}>
-                                {m.name}
+                                {localizeById(m.ingredientId, m.name)}
                               </span>
                             </span>
                             <span>
-                              {m.required} {m.unit}
+                              {m.required} {t(`unit.${m.unit}` as TranslationKey)}
                             </span>
                           </label>
                           {subs.length > 0 && (
                             <div className="mt-1.5 pl-6 text-[11px] text-[var(--text-charcoal)]">
                               <span className="font-semibold text-[var(--primary-forest)]">
-                                Safe substitute:{' '}
+                                {t('results.safeSubstitute')}{' '}
                               </span>
                               {subs.slice(0, 2).map((s, idx) => (
                                 <span key={s.substituteId}>
                                   {idx > 0 ? ' • ' : ''}
-                                  <strong>{s.name}</strong> ({s.suggestedQuantity} {s.unit}
-                                  {s.inPantry ? ', in your pantry' : ''}) — {s.note}
+                                  <strong>{localizeById(s.substituteId, s.name)}</strong> ({s.suggestedQuantity} {s.unit}) — {s.note}
                                 </span>
                               ))}
                             </div>
@@ -1177,64 +1201,51 @@ export function ResultsSection({
                 </div>
               )}
 
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--badge-passed-bg)]/60 p-4 text-xs space-y-1.5">
+              <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--badge-passed-bg)]/60 p-4 text-xs">
                 <p className="font-semibold text-[var(--badge-passed-text)]">
-                  Why this recipe passed ({selectedRecipe.validation.score.total}/100 Rescue Score — coverage-based ranking)
+                  {t('results.whyPassed', { score: selectedRecipe.validation.score.total })}
                 </p>
                 <p className="text-[var(--text-charcoal)]">
-                  <strong>Today items used:</strong>{' '}
+                  <strong>{t('results.todayItemsUsed')}</strong>{' '}
                   {selectedRecipe.validation.usedIngredients
                     .filter((u) => u.priority === 'Today')
-                    .map((u) => u.name)
-                    .join(', ') || 'None in pantry'}
+                    .map((u) => localizeById(u.ingredientId, u.name))
+                    .join(', ') || t('results.noneInPantry')}
                 </p>
                 <p className="text-[var(--text-charcoal)]">
-                  <strong>Soon items used:</strong>{' '}
+                  <strong>{t('results.soonItemsUsed')}</strong>{' '}
                   {selectedRecipe.validation.usedIngredients
                     .filter((u) => u.priority === 'Soon')
-                    .map((u) => u.name)
-                    .join(', ') || 'None in pantry'}
-                </p>
-                <p className="text-[var(--text-muted)]">
-                  Score = {selectedRecipe.validation.score.useSoonScore}/50 Soon coverage +{' '}
-                  {selectedRecipe.validation.score.weightedPantryScore}/30 weighted pantry +{' '}
-                  {selectedRecipe.validation.score.missingScore}/20 missing penalty.
+                    .map((u) => localizeById(u.ingredientId, u.name))
+                    .join(', ') || t('results.noneInPantry')}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-3 text-xs">
                 <CalendarPlus className="h-4 w-4 text-[var(--primary-forest)]" />
-                <span className="font-medium">Plan meal:</span>
+                <span className="font-medium">{t('results.planMeal')}</span>
                 <select
                   value={planDay}
                   onChange={(e) => setPlanDay(e.target.value as DayOfWeek)}
-                  aria-label="Meal plan day"
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1"
+                  aria-label={t('planner.dayHeader')}
+                  className="min-h-[38px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1"
                 >
-                  {[
-                    'Monday',
-                    'Tuesday',
-                    'Wednesday',
-                    'Thursday',
-                    'Friday',
-                    'Saturday',
-                    'Sunday',
-                  ].map((d) => (
+                  {DAYS.map((d) => (
                     <option key={d} value={d}>
-                      {d}
+                      {t(`planner.day.${d}` as TranslationKey)}
                     </option>
                   ))}
                 </select>
                 <select
                   value={planSlot}
                   onChange={(e) => setPlanSlot(e.target.value as MealSlotType)}
-                  aria-label="Meal plan slot"
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1"
+                  aria-label={t('results.planMeal')}
+                  className="min-h-[38px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1"
                 >
-                  <option value="breakfast">Breakfast</option>
-                  <option value="lunch">Lunch</option>
-                  <option value="dinner">Dinner</option>
-                  <option value="snacks">Snacks</option>
+                  <option value="breakfast">{t('planner.slot.breakfast')}</option>
+                  <option value="lunch">{t('planner.slot.lunch')}</option>
+                  <option value="dinner">{t('planner.slot.dinner')}</option>
+                  <option value="snacks">{t('planner.slot.snacks')}</option>
                 </select>
                 <button
                   type="button"
@@ -1248,15 +1259,15 @@ export function ResultsSection({
                       candidate: selectedRecipe.candidate,
                     })
                   }
-                  className="rounded-lg bg-[var(--primary-forest)] px-3 py-1 font-medium text-white"
+                  className="min-h-[38px] rounded-lg bg-[var(--primary-forest)] px-3 py-1 font-medium text-white"
                 >
-                  Add to Planner
+                  {t('results.addToPlanner')}
                 </button>
               </div>
 
               <div>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  Cooking steps
+                  {t('results.cookingSteps')}
                 </h3>
                 <ol className="mt-2 space-y-2.5">
                   {selectedRecipe.candidate.steps.map((step, i) => (
@@ -1289,9 +1300,9 @@ export function ResultsSection({
               <button
                 type="button"
                 onClick={() => setSelectedRecipe(null)}
-                className="rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--primary-forest-dark)]"
+                className="min-h-[44px] rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--primary-forest-dark)]"
               >
-                Close
+                {t('common.close')}
               </button>
             </div>
           </div>

@@ -17,7 +17,7 @@ const SAMPLE_QUESTIONS = [
 export function KitchenAssistantDrawer({
   onUseQuery,
 }: KitchenAssistantDrawerProps) {
-  const { pantry, preferences, mealPlan } = useAppStore();
+  const { pantry, preferences, mealPlan, uiLanguage, t } = useAppStore();
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
@@ -48,6 +48,7 @@ export function KitchenAssistantDrawer({
           question: q,
           pantry,
           preferences,
+          uiLanguage,
           plannedMeals: mealPlan.map((m) => `${m.day} ${m.slot}: ${m.recipeName}`),
         }),
       });
@@ -58,14 +59,14 @@ export function KitchenAssistantDrawer({
         error?: string;
       };
       if (!res.ok || !data.reply) {
-        setError(data.error ?? 'Assistant could not answer right now.');
+        setError(data.error ?? t('assistant.title'));
         return;
       }
       setReply(data.reply);
       setSuggestions(data.suggestedQueries ?? []);
       if (!qText) setQuestion('');
     } catch {
-      setError('Network error while contacting Kitchen Assistant.');
+      setError(t('assistant.title'));
     } finally {
       setLoading(false);
     }
@@ -76,11 +77,11 @@ export function KitchenAssistantDrawer({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Open Kitchen Assistant"
+        aria-label={t('assistant.openBtn')}
         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-[var(--link-forest)] transition hover:bg-[var(--bg-warm)]"
       >
         <MessageSquare className="h-4 w-4" aria-hidden="true" />
-        <span>Kitchen Assistant</span>
+        <span>{t('assistant.title')}</span>
       </button>
 
       {open && (
@@ -98,14 +99,14 @@ export function KitchenAssistantDrawer({
                   id="assistant-drawer-title"
                   className="text-base font-semibold text-[var(--text-charcoal)]"
                 >
-                  Kitchen Assistant
+                  {t('assistant.title')}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Close Kitchen Assistant"
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
+                aria-label={t('common.close')}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -180,14 +181,14 @@ export function KitchenAssistantDrawer({
                 value={question}
                 maxLength={300}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Ask about your pantry or meals..."
-                aria-label="Ask Kitchen Assistant"
+                placeholder={t('assistant.placeholder')}
+                aria-label={t('assistant.title')}
                 className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs text-[var(--text-charcoal)] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={loading || question.trim().length < 2}
-                aria-label="Send question"
+                aria-label={t('assistant.send')}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[var(--primary-forest)] px-3.5 text-white disabled:opacity-50"
               >
                 {loading ? (

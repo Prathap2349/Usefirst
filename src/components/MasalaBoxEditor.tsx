@@ -2,6 +2,11 @@
 
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useAppStore } from '@/components/AppStoreProvider';
+import {
+  getLocalizedIngredientName,
+  INGREDIENT_BY_ID,
+} from '@/lib/ingredients/dictionary';
 import {
   DEFAULT_MASALA_BOX_IDS,
   MASALA_BOX_OPTIONS,
@@ -18,6 +23,7 @@ export function MasalaBoxEditor({
   onChange,
   collapsible = false,
 }: MasalaBoxEditorProps) {
+  const { uiLanguage, t } = useAppStore();
   const [open, setOpen] = useState(!collapsible);
 
   const toggleSpice = (id: string) => {
@@ -29,7 +35,7 @@ export function MasalaBoxEditor({
   };
 
   const count = selectedIds.length;
-  const summaryText = `${count} ${count === 1 ? 'spice' : 'spices'} selected`;
+  const summaryText = t('prefs.masalaBoxSummary', { count });
 
   return (
     <div className="border-t border-[var(--border-subtle)] pt-4">
@@ -46,7 +52,7 @@ export function MasalaBoxEditor({
             ) : (
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             )}
-            <span>My masala box</span>
+            <span>{t('prefs.masalaBox')}</span>
           </span>
           <span className="text-xs font-medium text-[var(--link-forest)]">
             {summaryText}
@@ -56,10 +62,10 @@ export function MasalaBoxEditor({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              My masala box ({summaryText})
+              {t('prefs.masalaBox')} ({summaryText})
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Ticked spices count as available in small per-recipe amounts (checked against allergies and exclusions).
+              {t('prefs.masalaBoxDesc')}
             </p>
           </div>
           <button
@@ -67,7 +73,7 @@ export function MasalaBoxEditor({
             onClick={() => onChange([...DEFAULT_MASALA_BOX_IDS])}
             className="min-h-[44px] px-2 text-xs font-medium text-[var(--link-forest)] hover:underline"
           >
-            Reset defaults
+            {t('prefs.resetDefaults')}
           </button>
         </div>
       )}
@@ -77,14 +83,14 @@ export function MasalaBoxEditor({
           {collapsible && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-[var(--text-muted)]">
-                Ticked spices count as available in small per-recipe amounts.
+                {t('prefs.masalaBoxDesc')}
               </p>
               <button
                 type="button"
                 onClick={() => onChange([...DEFAULT_MASALA_BOX_IDS])}
                 className="min-h-[44px] px-2 text-xs font-medium text-[var(--link-forest)] hover:underline"
               >
-                Reset defaults
+                {t('prefs.resetDefaults')}
               </button>
             </div>
           )}
@@ -92,6 +98,10 @@ export function MasalaBoxEditor({
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
             {MASALA_BOX_OPTIONS.map((opt) => {
               const active = selectedIds.includes(opt.id);
+              const ing = INGREDIENT_BY_ID.get(opt.id);
+              const label = ing
+                ? getLocalizedIngredientName(ing, uiLanguage)
+                : opt.label;
               return (
                 <label
                   key={opt.id}
@@ -104,7 +114,7 @@ export function MasalaBoxEditor({
                     className="h-4 w-4 rounded border-[var(--border-subtle)] accent-[var(--primary-forest)]"
                   />
                   <span className={active ? 'font-medium' : 'text-[var(--text-muted)]'}>
-                    {opt.label}
+                    {label}
                   </span>
                 </label>
               );

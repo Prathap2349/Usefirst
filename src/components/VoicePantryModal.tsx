@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, Keyboard, Mic, Square, X } from 'lucide-react';
+import { useAppStore } from '@/components/AppStoreProvider';
+import { getLanguageMeta, TranslatorFn, UI_LANGUAGES, UiLanguage } from '@/lib/i18n';
+import { getLocalizedIngredientName } from '@/lib/ingredients/dictionary';
 import {
   parseVoicePantryTranscript,
   VoiceParsedIngredient,
@@ -42,6 +45,11 @@ interface SpeechRecognitionLike {
   abort?: () => void;
 }
 
+// Chrome fires `end` after a few seconds of silence even with continuous = true.
+// Resume the session while the user is still holding the mic on, but stop after
+// a bounded number of resumes so a broken recognizer cannot loop forever.
+const MAX_RESTART_ATTEMPTS = 20;
+
 function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as {
@@ -51,34 +59,41 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-function mapSpeechErrorMessage(code?: string): string {
+function mapSpeechErrorMessage(
+  code: string | undefined,
+  t: TranslatorFn,
+  languageName: string
+): string {
   switch (code) {
     case 'not-allowed':
     case 'service-not-allowed':
-      return 'Microphone permission was denied. Allow microphone access in your browser settings or type items below.';
+      return t('voice.errNotAllowed');
     case 'no-speech':
-      return 'No speech was detected. Speak closer to the microphone or type items below.';
+      return t('voice.errNoSpeech');
     case 'audio-capture':
-      return 'No microphone was found on this device. Connect a mic or type items below.';
+      return t('voice.errAudioCapture');
     case 'network':
-      return 'Speech recognition requires an internet connection in this browser. You can type items below instead.';
+      return t('voice.errNetwork');
     case 'language-not-supported':
-      return 'The selected language is not supported by your browser speech engine. Try English or type items below.';
+      return t('voice.errLangNotSupported', { language: languageName });
     case 'aborted':
       return '';
     default:
-      return 'Speech recognition failed. You can try again or type items below.';
+      return t('voice.errGeneric');
   }
 }
 
 export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
+  const { uiLanguage, t } = useAppStore();
   const supported = useSyncExternalStore(
     () => () => {},
     () => Boolean(getSpeechRecognitionCtor()),
     () => false
   );
   const [open, setOpen] = useState(false);
-  const [lang, setLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
+  const [speechLangOverride, setSpeechLangOverride] = useState<UiLanguage | null>(
+    null
+  );
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [interimText, setInterimText] = useState('');
@@ -88,8 +103,20 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
   const [error, setError] = useState<string | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  // True while the user wants the microphone on; drives restart-on-silence.
+  const wantsListeningRef = useRef(false);
+  const restartCountRef = useRef(0);
+  // Latest combined transcript, readable from the onend callback.
+  const transcriptRef = useRef('');
+  const lastParseAtRef = useRef(0);
+  const lastParsedTextRef = useRef('');
+
+  // Derived, not stored: follows the app language until the user picks one here.
+  const speechLang = speechLangOverride ?? uiLanguage;
 
   const stopRecognizer = (abort = false) => {
+    wantsListeningRef.current = false;
+    restartCountRef.current = 0;
     const rec = recognitionRef.current;
     if (!rec) {
       setListening(false);
@@ -111,6 +138,7 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
 
   useEffect(() => {
     return () => {
+      wantsListeningRef.current = false;
       const rec = recognitionRef.current;
       recognitionRef.current = null;
       if (rec) {
@@ -131,25 +159,23 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
     const parsed = parseVoicePantryTranscript(text);
     setDetected(parsed.map((p) => ({ ...p, selected: true })));
     if (showEmptyHint && text.trim() && parsed.length === 0) {
-      setError(
-        'Could not match any supported ingredients yet. Try names like "2 kg tomato, half litre milk".'
-      );
+      setError(t('voice.noItemsDetected'));
     } else if (parsed.length > 0) {
       setError(null);
     }
   };
 
-  const startListening = () => {
+  const activeLangMeta = getLanguageMeta(speechLang);
+
+  // Creates and starts one recognition session. Kept separate from
+  // startListening so onend can resume a session without resetting UI state.
+  const startRecognition = () => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) return;
-    stopRecognizer(true);
-    setError(null);
-    setInterimText('');
-    setListening(true);
 
     try {
       const rec = new Ctor();
-      rec.lang = lang;
+      rec.lang = activeLangMeta.speechLocale;
       rec.continuous = true;
       rec.interimResults = true;
       rec.maxAlternatives = 1;
@@ -168,16 +194,34 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
           }
         }
         const combined = `${finalJoined}${interimJoined}`.trim();
+        transcriptRef.current = combined;
         setTranscript(combined);
         setInterimText(interimJoined.trim());
-        if (combined) {
-          parseAndSetDetected(combined, Boolean(finalJoined.trim()));
+        if (!combined) return;
+
+        // Parse committed text immediately, but throttle interim results:
+        // re-parsing the whole transcript several times a second makes
+        // dictation janky on slower phones.
+        const now = Date.now();
+        const hasFinal = finalJoined.trim().length > 0;
+        const shouldParse =
+          combined !== lastParsedTextRef.current &&
+          (hasFinal || now - lastParseAtRef.current >= 300);
+        if (shouldParse) {
+          lastParsedTextRef.current = combined;
+          lastParseAtRef.current = now;
+          parseAndSetDetected(combined, hasFinal);
         }
       };
 
       rec.onerror = (event) => {
-        const msg = mapSpeechErrorMessage(event?.error);
+        const msg = mapSpeechErrorMessage(
+          event?.error,
+          t,
+          activeLangMeta.nativeName
+        );
         if (msg) setError(msg);
+        wantsListeningRef.current = false;
         recognitionRef.current = null;
         setListening(false);
         setInterimText('');
@@ -187,14 +231,42 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
         recognitionRef.current = null;
         setListening(false);
         setInterimText('');
+        // Commit anything still pending so a half-final phrase is not lost.
+        if (transcriptRef.current.trim()) {
+          parseAndSetDetected(transcriptRef.current, false);
+        }
+        // Chrome ends the session after a short silence even with
+        // continuous = true. Resume while the user still wants to listen.
+        if (
+          wantsListeningRef.current &&
+          restartCountRef.current < MAX_RESTART_ATTEMPTS
+        ) {
+          restartCountRef.current += 1;
+          startRecognition();
+        }
       };
 
       rec.start();
     } catch {
-      setError('Could not start voice recognition. You can type items below instead.');
+      setError(t('voice.errGeneric'));
+      wantsListeningRef.current = false;
       recognitionRef.current = null;
       setListening(false);
     }
+  };
+
+  const startListening = () => {
+    if (!getSpeechRecognitionCtor()) return;
+    stopRecognizer(true);
+    setError(null);
+    setInterimText('');
+    setListening(true);
+    transcriptRef.current = '';
+    lastParsedTextRef.current = '';
+    lastParseAtRef.current = 0;
+    wantsListeningRef.current = true;
+    restartCountRef.current = 0;
+    startRecognition();
   };
 
   const handleClose = () => {
@@ -222,37 +294,45 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
     setError(null);
   };
 
+  const selectedCount = detected.filter((d) => d.selected).length;
+
   return (
     <>
       {supported ? (
         <button
           type="button"
-          onClick={() => setOpen(true)}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
+          onClick={() => {
+            setSpeechLangOverride(null);
+            setOpen(true);
+          }}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
         >
           <Mic className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
-          <span>Voice add</span>
+          <span>{t('voice.buttonLabel')}</span>
         </button>
       ) : (
         <div className="inline-flex items-center gap-1.5">
           <button
             type="button"
             disabled
-            title="Voice input is not supported in this browser"
-            aria-label="Voice add (not supported in this browser)"
-            className="inline-flex min-h-[40px] cursor-not-allowed items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-muted)] opacity-60"
+            title={t('voice.buttonDisabledTitle')}
+            aria-label={t('voice.buttonDisabledTitle')}
+            className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-muted)] opacity-60"
           >
             <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Voice unavailable</span>
+            <span>{t('voice.buttonLabel')}</span>
           </button>
           <button
             type="button"
-            onClick={() => setOpen(true)}
-            title="Type or paste multiple ingredients at once"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
+            onClick={() => {
+              setSpeechLangOverride(null);
+              setOpen(true);
+            }}
+            title={t('voice.buttonDisabledTitle')}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
           >
             <Keyboard className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
-            <span>Quick type</span>
+            <span>{t('voice.modalTitle')}</span>
           </button>
         </div>
       )}
@@ -271,17 +351,19 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
                   id="voice-pantry-title"
                   className="text-base font-semibold text-[var(--text-charcoal)]"
                 >
-                  Voice &amp; Quick-Type Pantry Input
+                  {t('voice.modalTitle')}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  Speak or type ingredients (e.g. &ldquo;2 kg tomato, half litre milk, ஒரு கிலோ வெங்காயம்&rdquo;) and confirm before adding.
+                  {t('voice.modalSubtitle', {
+                    language: activeLangMeta.nativeName,
+                  })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleClose}
-                aria-label="Close voice input"
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
+                aria-label={t('common.close')}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -289,56 +371,56 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
 
             {supported ? (
               <>
-                <div className="mt-4 flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={listening}
-                    onClick={() => setLang('en-IN')}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-60 ${
-                      lang === 'en-IN'
-                        ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-muted)]'
-                    }`}
-                  >
-                    English (en-IN)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={listening}
-                    onClick={() => setLang('ta-IN')}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-60 ${
-                      lang === 'ta-IN'
-                        ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-muted)]'
-                    }`}
-                  >
-                    தமிழ் (ta-IN)
-                  </button>
+                <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                  {UI_LANGUAGES.map((l) => (
+                    <button
+                      key={l.code}
+                      type="button"
+                      disabled={listening}
+                      onClick={() => setSpeechLangOverride(l.code)}
+                      className={`min-h-[38px] rounded-lg border px-2.5 py-1 text-xs font-medium transition disabled:opacity-60 ${
+                        speechLang === l.code
+                          ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-muted)] hover:text-[var(--text-charcoal)]'
+                      }`}
+                    >
+                      {l.nativeName}
+                    </button>
+                  ))}
                 </div>
 
                 {listening ? (
                   <button
                     type="button"
                     onClick={() => stopRecognizer(false)}
-                    className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--badge-danger-bg)] border border-[var(--badge-danger-border)] px-4 py-3 text-xs font-semibold text-[var(--badge-danger-text)] transition hover:opacity-90"
+                    className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-4 py-3 text-xs font-semibold text-[var(--badge-danger-text)] transition hover:opacity-90"
                   >
                     <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                    <span>Stop listening{interimText ? '…' : ''}</span>
+                    <span>
+                      {t('voice.listening', {
+                        language: activeLangMeta.nativeName,
+                      })}
+                      {interimText ? '…' : ''}
+                    </span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={startListening}
-                    className="uf-btn uf-btn-primary mt-4 w-full text-xs"
+                    className="uf-btn uf-btn-primary mt-4 min-h-[44px] w-full text-xs"
                   >
                     <Mic className="h-4 w-4" aria-hidden="true" />
-                    <span>Start speaking</span>
+                    <span>
+                      {t('voice.startSpeaking', {
+                        language: activeLangMeta.nativeName,
+                      })}
+                    </span>
                   </button>
                 )}
               </>
             ) : (
               <div className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2.5 text-xs text-[var(--text-muted)]">
-                Microphone speech recognition is not supported in this browser. Type or paste your ingredients below to parse them automatically.
+                {t('voice.unsupportedBrowser')}
               </div>
             )}
 
@@ -348,7 +430,7 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
                 htmlFor="voice-transcript-input"
                 className="mb-1.5 block text-xs font-medium text-[var(--text-charcoal)]"
               >
-                {supported ? 'Transcript (editable)' : 'Type or paste ingredients'}
+                {t('voice.transcriptLabel')}
               </label>
               <textarea
                 id="voice-transcript-input"
@@ -359,7 +441,7 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
                   setTranscript(val);
                   parseAndSetDetected(val, false);
                 }}
-                placeholder="e.g. 2 kg tomato, half litre milk, thakkali, onions"
+                placeholder={t('voice.transcriptPlaceholder')}
                 className="uf-textarea w-full text-xs focus:outline-none"
               />
             </div>
@@ -375,66 +457,75 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
 
             {detected.length > 0 && (
               <ul className="mt-3 divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)]">
-                {detected.map((item, idx) => (
-                  <li
-                    key={item.ingredient.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                  >
-                    <label className="flex items-center gap-2 font-medium text-[var(--text-charcoal)]">
-                      <input
-                        type="checkbox"
-                        checked={item.selected}
-                        onChange={(e) => {
-                          const next = [...detected];
-                          next[idx] = { ...item, selected: e.target.checked };
-                          setDetected(next);
-                        }}
-                        className="h-4 w-4 rounded accent-[var(--primary-forest)]"
-                      />
-                      <span>
-                        {item.ingredient.name} ({item.ingredient.nameTa})
-                      </span>
-                      {item.confidence === 'medium' && (
-                        <span className="rounded bg-[var(--badge-warn-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--badge-warn-text)]">
-                          fuzzy
+                {detected.map((item, idx) => {
+                  const displayName = getLocalizedIngredientName(
+                    item.ingredient,
+                    uiLanguage
+                  );
+                  return (
+                    <li
+                      key={item.ingredient.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                    >
+                      <label className="flex min-h-[36px] items-center gap-2 font-medium text-[var(--text-charcoal)]">
+                        <input
+                          type="checkbox"
+                          checked={item.selected}
+                          onChange={(e) => {
+                            const next = [...detected];
+                            next[idx] = { ...item, selected: e.target.checked };
+                            setDetected(next);
+                          }}
+                          className="h-4 w-4 rounded accent-[var(--primary-forest)]"
+                        />
+                        <span>
+                          {displayName}
+                          {uiLanguage !== 'en' && displayName !== item.ingredient.name
+                            ? ` (${item.ingredient.name})`
+                            : ''}
                         </span>
-                      )}
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="0.1"
-                        step="any"
-                        value={item.quantity}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          const next = [...detected];
-                          next[idx] = {
-                            ...item,
-                            quantity: Number.isFinite(val) ? val : 1,
-                          };
-                          setDetected(next);
-                        }}
-                        aria-label={`Quantity for ${item.ingredient.name}`}
-                        className="w-16 rounded border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
-                      />
-                      <select
-                        value={item.unit}
-                        onChange={(e) => {
-                          const next = [...detected];
-                          next[idx] = { ...item, unit: e.target.value as Unit };
-                          setDetected(next);
-                        }}
-                        aria-label={`Unit for ${item.ingredient.name}`}
-                        className="rounded border border-[var(--border-subtle)] bg-[var(--surface)] px-1.5 py-1 text-xs text-[var(--text-muted)]"
-                      >
-                        <option value="piece">piece</option>
-                        <option value="g">g</option>
-                        <option value="ml">ml</option>
-                      </select>
-                    </div>
-                  </li>
-                ))}
+                        {item.confidence === 'medium' && (
+                          <span className="rounded bg-[var(--badge-warn-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--badge-warn-text)]">
+                            {t('voice.confidenceFuzzy')}
+                          </span>
+                        )}
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="0.1"
+                          step="any"
+                          value={item.quantity}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            const next = [...detected];
+                            next[idx] = {
+                              ...item,
+                              quantity: Number.isFinite(val) ? val : 1,
+                            };
+                            setDetected(next);
+                          }}
+                          aria-label={`${t('pantry.quantity')}: ${displayName}`}
+                          className="min-h-[36px] w-16 rounded border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
+                        />
+                        <select
+                          value={item.unit}
+                          onChange={(e) => {
+                            const next = [...detected];
+                            next[idx] = { ...item, unit: e.target.value as Unit };
+                            setDetected(next);
+                          }}
+                          aria-label={displayName}
+                          className="min-h-[36px] rounded border border-[var(--border-subtle)] bg-[var(--surface)] px-1.5 py-1 text-xs text-[var(--text-muted)]"
+                        >
+                          <option value="piece">{t('unit.piece')}</option>
+                          <option value="g">{t('unit.g')}</option>
+                          <option value="ml">{t('unit.ml')}</option>
+                        </select>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
 
@@ -442,18 +533,18 @@ export function VoicePantryButton({ onConfirmItems }: VoicePantryButtonProps) {
               <button
                 type="button"
                 onClick={handleClose}
-                className="uf-btn uf-btn-secondary text-xs"
+                className="uf-btn uf-btn-secondary min-h-[44px] text-xs"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
-                disabled={!detected.some((d) => d.selected)}
+                disabled={selectedCount === 0}
                 onClick={handleConfirm}
-                className="uf-btn uf-btn-primary text-xs"
+                className="uf-btn uf-btn-primary min-h-[44px] text-xs"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Add confirmed</span>
+                <span>{t('voice.confirmAdd', { count: selectedCount })}</span>
               </button>
             </div>
           </div>

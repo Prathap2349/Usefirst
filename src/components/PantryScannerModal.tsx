@@ -10,7 +10,12 @@ import {
   X,
 } from 'lucide-react';
 import type { DetectedPantryCandidate } from '@/app/api/pantry-scan/route';
-import { CANONICAL_INGREDIENTS } from '@/lib/ingredients/dictionary';
+import { useAppStore } from '@/components/AppStoreProvider';
+import {
+  CANONICAL_INGREDIENTS,
+  getLocalizedIngredientName,
+} from '@/lib/ingredients/dictionary';
+import type { TranslationKey } from '@/lib/i18n/types';
 import { PantryItem, Priority, Unit } from '@/lib/types';
 
 interface PantryScannerModalProps {
@@ -102,6 +107,7 @@ export function PantryScannerModal({
   onClose,
   onConfirmItems,
 }: PantryScannerModalProps) {
+  const { uiLanguage, t } = useAppStore();
   const [scanStage, setScanStage] = useState<'idle' | 'preparing' | 'uploading'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<EditableCandidate[]>([]);
@@ -128,7 +134,7 @@ export function PantryScannerModal({
 
   const runScan = async (file: File) => {
     if (!isSupportedImageFile(file)) {
-      setError('Please select a JPEG, PNG, WebP, or HEIC/HEIF photo.');
+      setError(t('scanner.unsupportedFile'));
       return;
     }
 
@@ -144,8 +150,6 @@ export function PantryScannerModal({
         uploadFile = await compressImageToJpeg(file);
         setNewPreview(uploadFile);
       } catch {
-        // Browsers like Chrome desktop cannot natively decode HEIC via <img>.
-        // If it's a HEIC/HEIF under the server limit, pass it straight to Gemini.
         if (isHeicFile(file) && file.size <= MAX_SERVER_BYTES) {
           uploadFile = file;
         } else if (isHeicFile(file)) {
@@ -226,11 +230,17 @@ export function PantryScannerModal({
 
   const handleConfirm = () => {
     const confirmed: PantryItem[] = [];
+    const invalidNames: string[] = [];
     for (const c of candidates) {
       if (!c.selected) continue;
       const targetId = c.ingredientId || c.customId;
       if (!targetId) continue;
-      if (!Number.isFinite(c.suggestedQuantity) || c.suggestedQuantity <= 0) continue;
+      if (!Number.isFinite(c.suggestedQuantity) || c.suggestedQuantity <= 0) {
+        // Never drop a row silently: an emptied quantity field used to make the
+        // item disappear with no explanation.
+        invalidNames.push(c.detectedName);
+        continue;
+      }
       confirmed.push({
         ingredientId: targetId,
         quantity: c.suggestedQuantity,
@@ -238,6 +248,12 @@ export function PantryScannerModal({
         priority: c.priority,
         ...(c.expiryDate ? { expiryDate: c.expiryDate } : {}),
       });
+    }
+    if (invalidNames.length > 0) {
+      setError(
+        `Please enter a quantity greater than 0 for: ${invalidNames.join(', ')}.`
+      );
+      return;
     }
     if (confirmed.length > 0) {
       onConfirmItems(confirmed);
@@ -263,18 +279,18 @@ export function PantryScannerModal({
                 id="pantry-scanner-title"
                 className="text-base font-semibold text-[var(--text-charcoal)]"
               >
-                Scan Grocery Photo
+                {t('scanner.title')}
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
-                Photos are resized on your device before scanning. Review items before adding.
+                {t('scanner.subtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close scanner"
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
+            aria-label={t('common.close')}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -286,19 +302,19 @@ export function PantryScannerModal({
             type="button"
             disabled={scanning}
             onClick={() => cameraInputRef.current?.click()}
-            className="uf-btn uf-btn-primary text-xs"
+            className="uf-btn uf-btn-primary min-h-[44px] text-xs"
           >
             <Camera className="h-4 w-4" aria-hidden="true" />
-            <span>Take photo</span>
+            <span>{t('scanner.takePhoto')}</span>
           </button>
           <button
             type="button"
             disabled={scanning}
             onClick={() => galleryInputRef.current?.click()}
-            className="uf-btn uf-btn-secondary text-xs"
+            className="uf-btn uf-btn-secondary min-h-[44px] text-xs"
           >
             <ImageIcon className="h-4 w-4 text-[var(--link-forest)]" aria-hidden="true" />
-            <span>Choose from gallery</span>
+            <span>{t('scanner.chooseGallery')}</span>
           </button>
           <input
             ref={cameraInputRef}
@@ -326,7 +342,7 @@ export function PantryScannerModal({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={previewUrl}
-                alt="Selected grocery photo preview"
+                alt={t('scanner.title')}
                 className="max-h-48 w-full object-contain bg-black/5"
               />
             )}
@@ -335,8 +351,8 @@ export function PantryScannerModal({
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--primary-forest)]" />
                 <span>
                   {scanStage === 'preparing'
-                    ? 'Resizing photo on device...'
-                    : 'Detecting visible ingredients...'}
+                    ? t('scanner.resizing')
+                    : t('scanner.detecting')}
                 </span>
               </div>
             )}
@@ -354,18 +370,18 @@ export function PantryScannerModal({
                 <button
                   type="button"
                   onClick={() => void runScan(lastFile)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--badge-warn-border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[var(--badge-warn-border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
                 >
                   <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                  <span>Retry</span>
+                  <span>{t('common.retry')}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg px-2 py-1 text-[11px] font-semibold underline"
+                className="min-h-[36px] rounded-lg px-2 py-1 text-[11px] font-semibold underline"
               >
-                Add manually
+                {t('scanner.addManually')}
               </button>
             </div>
           </div>
@@ -374,11 +390,14 @@ export function PantryScannerModal({
         {candidates.length > 0 && (
           <div className="mt-4 space-y-2.5">
             <p className="text-xs font-semibold text-[var(--text-charcoal)]">
-              Detected items ({candidates.length}) — review before adding:
+              {t('scanner.detectedItems', { count: candidates.length })}
             </p>
             <ul className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)]">
               {candidates.map((item, idx) => {
                 const isMapped = Boolean(item.ingredientId);
+                const displayName = item.ingredientId
+                  ? getLocalizedIngredientName(item.ingredientId, uiLanguage)
+                  : item.detectedName;
                 return (
                   <li key={`${item.detectedName}-${idx}`} className="space-y-2 p-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -393,17 +412,21 @@ export function PantryScannerModal({
                           }}
                           className="h-4 w-4 rounded accent-[var(--primary-forest)]"
                         />
-                        <span>{item.canonicalName ?? item.detectedName}</span>
+                        <span>{displayName}</span>
                       </label>
                       <span className="rounded-md bg-[var(--surface)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
-                        {isMapped ? `${item.confidence} confidence` : 'Custom / unmapped'}
+                        {isMapped
+                          ? item.confidence === 'high'
+                            ? t('voice.confidenceHigh')
+                            : t('voice.confidenceFuzzy')
+                          : t('scanner.customUnmapped')}
                       </span>
                     </div>
 
                     {!isMapped && (
                       <div className="flex flex-wrap items-center gap-2 pl-6">
                         <label className="text-[11px] text-[var(--text-muted)]" htmlFor={`map-${idx}`}>
-                          Map to:
+                          {t('scanner.mapTo')}
                         </label>
                         <select
                           id={`map-${idx}`}
@@ -432,21 +455,21 @@ export function PantryScannerModal({
                           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
                         >
                           <option value="__custom__">
-                            Add as custom ({item.detectedName})
+                            {t('scanner.addAsCustom', { name: item.detectedName })}
                           </option>
                           {item.suggestedMatches && item.suggestedMatches.length > 0 && (
-                            <optgroup label="Suggested matches">
+                            <optgroup label="Suggested">
                               {item.suggestedMatches.map((m) => (
                                 <option key={m.id} value={m.id}>
-                                  {m.name} ({m.defaultUnit})
+                                  {getLocalizedIngredientName(m.id, uiLanguage)} ({t(`unit.${m.defaultUnit}` as TranslationKey)})
                                 </option>
                               ))}
                             </optgroup>
                           )}
-                          <optgroup label="All dictionary ingredients">
+                          <optgroup label="All">
                             {CANONICAL_INGREDIENTS.map((ing) => (
                               <option key={ing.id} value={ing.id}>
-                                {ing.name}
+                                {getLocalizedIngredientName(ing, uiLanguage)}
                               </option>
                             ))}
                           </optgroup>
@@ -470,11 +493,13 @@ export function PantryScannerModal({
                             };
                             setCandidates(next);
                           }}
-                          aria-label={`Quantity for ${item.canonicalName ?? item.detectedName}`}
+                          aria-label={`${t('pantry.quantity')} ${displayName}`}
                           className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
                         />
                         {isMapped ? (
-                          <span className="text-[var(--text-muted)]">{item.unit}</span>
+                          <span className="text-[var(--text-muted)]">
+                            {t(`unit.${item.unit}` as TranslationKey)}
+                          </span>
                         ) : (
                           <select
                             value={item.unit}
@@ -483,12 +508,12 @@ export function PantryScannerModal({
                               next[idx] = { ...item, unit: e.target.value as Unit };
                               setCandidates(next);
                             }}
-                            aria-label={`Unit for ${item.detectedName}`}
+                            aria-label={`${t('unit.unit')} ${item.detectedName}`}
                             className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
                           >
-                            <option value="piece">piece</option>
-                            <option value="g">g</option>
-                            <option value="ml">ml</option>
+                            <option value="piece">{t('unit.piece')}</option>
+                            <option value="g">{t('unit.g')}</option>
+                            <option value="ml">{t('unit.ml')}</option>
                           </select>
                         )}
                         <select
@@ -501,12 +526,12 @@ export function PantryScannerModal({
                             };
                             setCandidates(next);
                           }}
-                          aria-label={`Priority for ${item.canonicalName ?? item.detectedName}`}
+                          aria-label={`${t('pantry.priority')} ${displayName}`}
                           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
                         >
-                          <option value="Normal">Normal</option>
-                          <option value="Soon">Soon</option>
-                          <option value="Today">Today</option>
+                          <option value="Normal">{t('common.normal')}</option>
+                          <option value="Soon">{t('common.soon')}</option>
+                          <option value="Today">{t('common.today')}</option>
                         </select>
                         <input
                           type="date"
@@ -516,7 +541,7 @@ export function PantryScannerModal({
                             next[idx] = { ...item, expiryDate: e.target.value };
                             setCandidates(next);
                           }}
-                          aria-label={`Expiry date for ${item.canonicalName ?? item.detectedName}`}
+                          aria-label={`${t('pantry.expiryOptional')} ${displayName}`}
                           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-1 text-xs"
                         />
                       </div>
@@ -532,18 +557,18 @@ export function PantryScannerModal({
           <button
             type="button"
             onClick={onClose}
-            className="uf-btn uf-btn-secondary text-xs"
+            className="uf-btn uf-btn-secondary min-h-[44px] text-xs"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
             disabled={!candidates.some((c) => c.selected)}
             onClick={handleConfirm}
-            className="uf-btn uf-btn-primary text-xs"
+            className="uf-btn uf-btn-primary min-h-[44px] text-xs"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Add selected</span>
+            <span>{t('scanner.addSelected')}</span>
           </button>
         </div>
       </div>

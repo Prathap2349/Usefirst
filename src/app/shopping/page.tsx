@@ -15,7 +15,11 @@ import {
 } from 'lucide-react';
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
-import { resolveIngredientAlias } from '@/lib/ingredients/dictionary';
+import {
+  getLocalizedIngredientName,
+  INGREDIENT_BY_ID,
+  resolveIngredientAlias,
+} from '@/lib/ingredients/dictionary';
 import {
   buildWhatsAppShareUrl,
   formatShoppingListText,
@@ -25,11 +29,14 @@ import {
   GroceryStoreId,
 } from '@/lib/shopping/stores';
 import { ShoppingListItem, Unit } from '@/lib/types';
+import { TranslationKey } from '@/lib/i18n/types';
 
 const STORE_PREF_KEY = 'usefirst_preferred_grocery_store';
 
 export default function ShoppingListPage() {
   const {
+    uiLanguage,
+    t,
     shoppingList,
     addShoppingItem,
     toggleShoppingItem,
@@ -70,8 +77,16 @@ export default function ShoppingListPage() {
     try {
       window.localStorage.setItem(STORE_PREF_KEY, nextId);
     } catch {
-      // Ignore storage quota / privacy mode errors
+      // Ignore storage errors
     }
+  };
+
+  const getDisplayName = (item: ShoppingListItem) => {
+    if (item.ingredientId) {
+      const info = INGREDIENT_BY_ID.get(item.ingredientId);
+      if (info) return getLocalizedIngredientName(info, uiLanguage);
+    }
+    return item.name;
   };
 
   const uncheckedItems = useMemo(
@@ -92,9 +107,9 @@ export default function ShoppingListPage() {
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
-      showToast('Shopping list copied.');
+      showToast(`${t('common.copy')} ✓`);
     } catch {
-      showToast('Could not copy shopping list.');
+      showToast('Clipboard copy failed.');
     }
   };
 
@@ -151,9 +166,7 @@ export default function ShoppingListPage() {
           : null;
 
     if (!targetId) {
-      showToast(
-        `"${pantryPromptItem.name}" is a custom item not in the canonical pantry dictionary.`
-      );
+      showToast(t('pantry.unsupportedIngredient', { query: pantryPromptItem.name }));
       setPantryPromptItem(null);
       return;
     }
@@ -164,7 +177,7 @@ export default function ShoppingListPage() {
       unit: (pantryPromptItem.unit as Unit) || 'piece',
       priority: 'Normal',
     });
-    showToast(`Added ${pantryPromptItem.name} to your pantry.`);
+    showToast(`${getDisplayName(pantryPromptItem)} ✓`);
     setPantryPromptItem(null);
   };
 
@@ -178,7 +191,7 @@ export default function ShoppingListPage() {
     for (const item of uncheckedItems) {
       toggleShoppingItem(item.id);
     }
-    showToast(`Marked ${uncheckedItems.length} item(s) as purchased.`);
+    showToast(`${uncheckedItems.length} ✓`);
   };
 
   const handleBatchAddPurchasedToPantry = () => {
@@ -202,10 +215,14 @@ export default function ShoppingListPage() {
     }
     if (addedCount > 0) {
       clearCompletedShopping();
-      showToast(`Moved ${addedCount} purchased item(s) to your pantry.`);
-    } else {
-      showToast('None of the purchased items matched canonical pantry ingredients.');
+      showToast(`${addedCount} ✓`);
     }
+  };
+
+  const formatCategory = (cat: string) => {
+    const key = `cat.${cat}` as TranslationKey;
+    const translated = t(key);
+    return translated === key ? cat.replace(/_/g, ' ') : translated;
   };
 
   return (
@@ -216,10 +233,13 @@ export default function ShoppingListPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-              Smart Shopping List
+              {t('shopping.title')}
             </h1>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Connected with missing recipe ingredients. Mark purchased items and add them to your pantry.
+              {t('shopping.subtitle', {
+                remaining: uncheckedItems.length,
+                purchased: completedCount,
+              })}
             </p>
           </div>
 
@@ -228,10 +248,10 @@ export default function ShoppingListPage() {
               <button
                 type="button"
                 onClick={handleMarkAllPurchased}
-                className="uf-btn uf-btn-secondary text-xs"
+                className="uf-btn uf-btn-secondary min-h-[44px] text-xs"
               >
                 <Check className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
-                <span>Mark all purchased ({uncheckedItems.length})</span>
+                <span>{t('common.confirm')} ({uncheckedItems.length})</span>
               </button>
             )}
             {completedCount > 0 && (
@@ -239,19 +259,19 @@ export default function ShoppingListPage() {
                 <button
                   type="button"
                   onClick={handleBatchAddPurchasedToPantry}
-                  aria-label={`Move ${completedCount} purchased items to pantry`}
+                  aria-label={t('shopping.movePurchasedToPantry')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--badge-passed-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--badge-passed-text)] hover:opacity-90"
                 >
                   <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Move purchased to pantry ({completedCount})</span>
+                  <span>{t('shopping.movePurchasedToPantry')} ({completedCount})</span>
                 </button>
                 <button
                   type="button"
                   onClick={clearCompletedShopping}
-                  className="uf-btn uf-btn-secondary text-xs"
+                  className="uf-btn uf-btn-secondary min-h-[44px] text-xs"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Remove purchased ({completedCount})</span>
+                  <span>{t('shopping.clearPurchased')} ({completedCount})</span>
                 </button>
               </>
             )}
@@ -260,10 +280,10 @@ export default function ShoppingListPage() {
 
         {/* Shopping Progress Indicator */}
         {shoppingList.length > 0 && (
-          <div aria-label="Shopping progress" className="uf-panel-muted space-y-2">
+          <div aria-label={t('shopping.title')} className="uf-panel-muted space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-[var(--text-charcoal)]">
-                Shopping progress: {completedCount} of {shoppingList.length} purchased
+                {completedCount} / {shoppingList.length}
               </span>
               <span className="font-semibold text-[var(--link-forest)]">
                 {progressPct}%
@@ -279,21 +299,17 @@ export default function ShoppingListPage() {
         )}
 
         {/* Order online toolbar */}
-        <section
-          aria-label="Order online"
-          className="uf-panel-muted"
-        >
+        <section aria-label="Order online" className="uf-panel-muted">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-charcoal)]">
                 <ShoppingBag className="h-4 w-4 text-[var(--link-forest)]" aria-hidden="true" />
-                <label htmlFor="grocery-store-select">Order online:</label>
+                <label htmlFor="grocery-store-select">Store:</label>
               </div>
               <select
                 id="grocery-store-select"
                 value={selectedStore.id}
                 onChange={(e) => handleStoreChange(e.target.value as GroceryStoreId)}
-                aria-label="Select preferred grocery store"
                 className="uf-select text-xs font-medium"
               >
                 {GROCERY_STORES.map((store) => (
@@ -310,61 +326,36 @@ export default function ShoppingListPage() {
                   href={selectedStore.buildSearchUrl(nextUncheckedQuery)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Buy next item (${nextUncheckedQuery}) on ${selectedStore.label}`}
-                  className="uf-btn uf-btn-primary text-xs"
+                  className="uf-btn uf-btn-primary min-h-[44px] text-xs"
                 >
-                  <span>Buy next: {nextUncheckedQuery}</span>
+                  <span>{nextUncheckedQuery}</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  aria-label="Buy next item (no unchecked items)"
-                  className="uf-btn uf-btn-primary text-xs"
-                >
-                  <span>Buy next</span>
-                </button>
-              )}
+              ) : null}
 
               <button
                 type="button"
                 disabled={shoppingList.length === 0}
                 onClick={() => void handleCopyList()}
-                aria-label="Copy shopping list"
-                className="uf-btn uf-btn-secondary text-xs"
+                className="uf-btn uf-btn-secondary min-h-[44px] text-xs"
               >
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Copy list</span>
+                <span>{t('common.copy')}</span>
               </button>
 
-              {shoppingList.length > 0 ? (
+              {shoppingList.length > 0 && (
                 <a
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Share shopping list on WhatsApp"
-                  className="uf-btn uf-btn-secondary text-xs"
+                  className="uf-btn uf-btn-secondary min-h-[44px] text-xs"
                 >
                   <MessageCircle className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
-                  <span>Share on WhatsApp</span>
+                  <span>{t('results.shareWhatsApp')}</span>
                 </a>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  aria-label="Share shopping list on WhatsApp"
-                  className="uf-btn uf-btn-secondary text-xs"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Share on WhatsApp</span>
-                </button>
               )}
             </div>
           </div>
-          <p className="mt-2.5 text-xs text-[var(--text-muted)]">
-            Opens the store&apos;s search. Prices and delivery are set by the store.
-          </p>
         </section>
 
         {/* Add Custom Item */}
@@ -376,7 +367,7 @@ export default function ShoppingListPage() {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Add item (e.g. Green chilli, Tomato)..."
+            placeholder={t('shopping.itemPlaceholder')}
             className="uf-input sm:col-span-5"
           />
           <input
@@ -385,38 +376,38 @@ export default function ShoppingListPage() {
             min="0.01"
             value={qtyStr}
             onChange={(e) => setQtyStr(e.target.value)}
-            aria-label="Quantity"
+            aria-label={t('pantry.quantity')}
             className="uf-input sm:col-span-2"
           />
           <select
             value={unit}
             onChange={(e) => setUnit(e.target.value as Unit)}
-            aria-label="Unit"
+            aria-label={t('unit.unit')}
             className="uf-select sm:col-span-2"
           >
-            <option value="piece">piece</option>
-            <option value="g">g</option>
-            <option value="ml">ml</option>
+            <option value="piece">{t('unit.piece')}</option>
+            <option value="g">{t('unit.g')}</option>
+            <option value="ml">{t('unit.ml')}</option>
           </select>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            aria-label="Category"
+            aria-label={t('pantry.filterByCategory')}
             className="uf-select sm:col-span-2"
           >
-            <option value="vegetable">Vegetable</option>
-            <option value="grain_lentil">Grain / Dal</option>
-            <option value="dairy_protein">Dairy / Protein</option>
-            <option value="spice_condiment">Spice</option>
-            <option value="other">Other</option>
+            <option value="vegetable">{t('cat.vegetable')}</option>
+            <option value="grain_lentil">{t('cat.grain_lentil')}</option>
+            <option value="dairy_protein">{t('cat.dairy_protein')}</option>
+            <option value="spice_condiment">{t('cat.spice_condiment')}</option>
+            <option value="other">{t('cat.all')}</option>
           </select>
           <button
             type="submit"
-            aria-label="Add item to shopping list"
+            aria-label={t('shopping.addItem')}
             className="uf-btn uf-btn-primary text-xs sm:col-span-1"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span className="sm:hidden">Add</span>
+            <span className="sm:hidden">{t('shopping.addItem')}</span>
           </button>
         </form>
 
@@ -425,10 +416,10 @@ export default function ShoppingListPage() {
           <div className="uf-panel border-dashed py-12 text-center">
             <ShoppingCart className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
             <p className="mt-3 text-sm font-medium text-[var(--text-charcoal)]">
-              Your shopping list is empty
+              {t('shopping.emptyTitle')}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Add missing ingredients from any recipe or enter custom items above.
+              {t('shopping.emptyBody')}
             </p>
           </div>
         ) : (
@@ -436,11 +427,13 @@ export default function ShoppingListPage() {
             {grouped.map(([cat, items]) => (
               <section key={cat}>
                 <h2 className="border-b border-[var(--border-subtle)] pb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {cat.replace(/_/g, ' ')}
+                  {formatCategory(cat)}
                 </h2>
                 <ul className="divide-y divide-[var(--border-subtle)]">
                   {items.map((item) => {
                     const isEditing = editingId === item.id;
+                    const displayName = getDisplayName(item);
+                    const unitLabel = t(`unit.${item.unit}` as TranslationKey);
                     return (
                       <li
                         key={item.id}
@@ -471,9 +464,9 @@ export default function ShoppingListPage() {
                                 }
                                 setEditingId(null);
                               }}
-                              className="rounded-lg bg-[var(--primary-forest)] px-2.5 py-1 text-xs font-medium text-white"
+                              className="min-h-[36px] rounded-lg bg-[var(--primary-forest)] px-2.5 py-1 text-xs font-medium text-white"
                             >
-                              Save
+                              {t('common.save')}
                             </button>
                           </div>
                         ) : (
@@ -491,7 +484,8 @@ export default function ShoppingListPage() {
                                   : 'font-medium text-[var(--text-charcoal)]'
                               }
                             >
-                              {item.name} — {item.quantity} {item.unit}
+                              {displayName} — {item.quantity}{' '}
+                              {unitLabel === `unit.${item.unit}` ? item.unit : unitLabel}
                             </span>
                           </label>
                         )}
@@ -504,10 +498,10 @@ export default function ShoppingListPage() {
                                 href={selectedStore.buildSearchUrl(englishQuery)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                aria-label={`Buy ${englishQuery} on ${selectedStore.label}`}
+                                aria-label={`${englishQuery} (${selectedStore.label})`}
                                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-95"
                               >
-                                <span>Buy</span>
+                                <span>{selectedStore.label}</span>
                                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                               </a>
                             );
@@ -516,11 +510,10 @@ export default function ShoppingListPage() {
                             <button
                               type="button"
                               onClick={() => openAddToPantry(item)}
-                              aria-label={`Add ${item.name} to my pantry`}
                               className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[var(--badge-passed-bg)] px-3 py-2 text-xs font-medium text-[var(--badge-passed-text)]"
                             >
                               <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Add to my pantry</span>
+                              <span>{t('shopping.movePurchasedToPantry')}</span>
                             </button>
                           )}
                           {!isEditing && (
@@ -532,7 +525,7 @@ export default function ShoppingListPage() {
                                 setEditQty(String(item.quantity));
                               }}
                               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-2 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
-                              aria-label={`Edit ${item.name}`}
+                              aria-label={`${t('common.edit')} ${displayName}`}
                             >
                               <Edit3 className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -541,7 +534,7 @@ export default function ShoppingListPage() {
                             type="button"
                             onClick={() => removeShoppingItem(item.id)}
                             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-2 text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
-                            aria-label={`Remove ${item.name}`}
+                            aria-label={`${t('common.remove')} ${displayName}`}
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -565,10 +558,10 @@ export default function ShoppingListPage() {
         >
           <div className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-xl">
             <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
-              Add {pantryPromptItem.name} to pantry
+              {getDisplayName(pantryPromptItem)}
             </h2>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Confirm the quantity you purchased before updating your pantry.
+              {t('pantry.quantity')}
             </p>
             <div className="mt-4 flex items-center gap-2">
               <input
@@ -587,17 +580,17 @@ export default function ShoppingListPage() {
               <button
                 type="button"
                 onClick={() => setPantryPromptItem(null)}
-                className="rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 text-xs font-medium"
+                className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 text-xs font-medium"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 onClick={confirmAddToPantry}
-                className="inline-flex items-center gap-1 rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white"
               >
                 <Check className="h-3.5 w-3.5" />
-                <span>Add to pantry</span>
+                <span>{t('common.add')}</span>
               </button>
             </div>
           </div>

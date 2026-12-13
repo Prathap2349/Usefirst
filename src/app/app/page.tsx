@@ -18,7 +18,7 @@ import { KitchenAssistantDrawer } from '@/components/KitchenAssistantDrawer';
 import { PantrySection } from '@/components/PantrySection';
 import { PreferencesSection } from '@/components/PreferencesSection';
 import { ResultsSection } from '@/components/ResultsSection';
-import { INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
+import { getLocalizedIngredientName, INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
 import { analyseRequest } from '@/lib/recipes/requestIntent';
 import { parseLaneResponse } from '@/lib/recipes/fetchLane';
 import {
@@ -26,13 +26,9 @@ import {
   RequestedDishResult,
 } from '@/lib/types';
 
-const LOADING_STAGES = [
-  'Understanding pantry ingredients...',
-  'Generating recipe ideas...',
-  'Checking ingredient quantities...',
-  'Verifying preferences...',
-  'Preparing results...',
-];
+// The server budgets 20s for generation inside a 25s route. Allow a little
+// more than that, then fail with a message instead of spinning forever.
+const GENERATE_TIMEOUT_MS = 30_000;
 
 export default function AppWorkspacePage() {
   const {
@@ -50,6 +46,8 @@ export default function AppWorkspacePage() {
     recordGenerationRun,
     savedRecipes,
     history,
+    uiLanguage,
+    t,
   } = useAppStore();
 
   const [freeTextRequest, setFreeTextRequest] = useState(() => {
@@ -64,7 +62,6 @@ export default function AppWorkspacePage() {
   const [loading, setLoading] = useState(false);
   const [laneALoading, setLaneALoading] = useState(false);
   const [laneBLoading, setLaneBLoading] = useState(false);
-  const [stageIdx, setStageIdx] = useState(0);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(() => {
     if (typeof window === 'undefined') return true;
@@ -92,14 +89,6 @@ export default function AppWorkspacePage() {
   const topErrorAlertRef = useRef<HTMLDivElement | null>(null);
   const bottomErrorAlertRef = useRef<HTMLDivElement | null>(null);
   const initialQueryHandledRef = useRef(false);
-
-  useEffect(() => {
-    if (!loading) return;
-    const id = setInterval(() => {
-      setStageIdx((prev) => (prev + 1) % LOADING_STAGES.length);
-    }, 1600);
-    return () => clearInterval(id);
-  }, [loading]);
 
   const handleGenerate = async (overridePrompt?: string) => {
     if (loading) return;
@@ -131,7 +120,6 @@ export default function AppWorkspacePage() {
       return;
     }
 
-    setStageIdx(0);
     setLoading(true);
     setRequestedDish(null);
     setResult(null);
@@ -173,19 +161,37 @@ export default function AppWorkspacePage() {
             'You are currently offline. Reconnect to generate new AI recipes.',
         };
       }
-      const res = await fetch('/api/generate-recipes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pantry,
-          preferences,
-          freeTextRequest: requestText,
-          recentRecipeNames,
-          ratedRecipes,
-          lane,
-        }),
-      });
-      return parseLaneResponse(res);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), GENERATE_TIMEOUT_MS);
+      try {
+        const res = await fetch('/api/generate-recipes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            pantry,
+            preferences,
+            freeTextRequest: requestText,
+            uiLanguage,
+            recentRecipeNames,
+            ratedRecipes,
+            lane,
+          }),
+        });
+        return await parseLaneResponse(res);
+      } catch (err) {
+        if (controller.signal.aborted) {
+          return {
+            ok: false as const,
+            status: 0,
+            errorMessage:
+              'Recipe generation took too long and was cancelled. Please try again with a shorter request.',
+          };
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
     };
 
     try {
@@ -257,13 +263,13 @@ export default function AppWorkspacePage() {
   const soonCount = soonItems.length;
 
   const QUICK_PROMPTS = [
-    { label: 'Quick Breakfast', prompt: 'Suggest a quick Indian breakfast using my pantry.' },
-    { label: 'Lunch Ideas', prompt: 'Suggest comforting Indian lunch ideas using what I have.' },
-    { label: 'Dinner Ideas', prompt: 'Suggest practical Indian dinner recipes using my pantry.' },
-    { label: 'Snacks', prompt: 'Suggest light Indian snacks using my pantry ingredients.' },
-    { label: 'Something Different', prompt: 'Suggest a creative Indian home-style twist using my ingredients.' },
-    { label: 'Use My Today Ingredients', prompt: 'Prioritize using all ingredients marked Today in delicious dishes.' },
-    { label: 'Surprise Me', prompt: 'Surprise me with a practical recipe using my pantry and preferences.' },
+    { label: t('cook.chip.quickBreakfast'), prompt: 'Suggest a quick Indian breakfast using my pantry.' },
+    { label: t('cook.chip.lunchIdeas'), prompt: 'Suggest comforting Indian lunch ideas using what I have.' },
+    { label: t('cook.chip.dinnerIdeas'), prompt: 'Suggest practical Indian dinner recipes using my pantry.' },
+    { label: t('cook.chip.snacks'), prompt: 'Suggest light Indian snacks using my pantry ingredients.' },
+    { label: t('cook.chip.somethingDifferent'), prompt: 'Suggest a creative Indian home-style twist using my ingredients.' },
+    { label: t('cook.chip.useToday'), prompt: 'Prioritize using all ingredients marked Today in delicious dishes.' },
+    { label: t('cook.chip.surpriseMe'), prompt: 'Surprise me with a practical recipe using my pantry and preferences.' },
   ];
 
   const triggerQuickAction = (prompt: string) => {
@@ -282,7 +288,7 @@ export default function AppWorkspacePage() {
             className="flex items-center gap-2 rounded-2xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-4 py-3 text-xs font-medium text-[var(--badge-warn-text)]"
           >
             <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>You&apos;re offline — changes are saved on this device.</span>
+            <span>{t('common.offlineBanner')}</span>
           </div>
         )}
 
@@ -384,31 +390,31 @@ export default function AppWorkspacePage() {
         <div className="uf-panel-muted flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <div>
-              <span className="text-[var(--text-muted)]">Pantry:</span>{' '}
-              <strong className="text-[var(--text-charcoal)]">{pantry.length} items</strong>
+              <span className="text-[var(--text-muted)]">{t('nav.pantry')}:</span>{' '}
+              <strong className="text-[var(--text-charcoal)]">{pantry.length}</strong>
             </div>
             <span className="hidden h-3.5 w-px bg-[var(--border-subtle)] sm:inline-block" />
             <div className="flex items-center gap-3">
               <span className="font-medium text-[var(--badge-danger-text)]">
-                {todayCount} Today
+                {todayCount} {t('common.today')}
               </span>
               <span className="font-medium text-[var(--badge-warn-text)]">
-                {soonCount} Soon
+                {soonCount} {t('common.soon')}
               </span>
             </div>
             <span className="hidden h-3.5 w-px bg-[var(--border-subtle)] sm:inline-block" />
             <div className="hidden gap-3 text-[var(--text-muted)] sm:flex">
-              <span>Saved: <strong className="text-[var(--text-charcoal)]">{savedRecipes.length}</strong></span>
-              <span>History: <strong className="text-[var(--text-charcoal)]">{history.length}</strong></span>
+              <span>{t('nav.saved')}: <strong className="text-[var(--text-charcoal)]">{savedRecipes.length}</strong></span>
+              <span>{t('nav.history')}: <strong className="text-[var(--text-charcoal)]">{history.length}</strong></span>
             </div>
           </div>
 
           <Link
             href="/dashboard"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--link-forest)] transition hover:bg-[var(--bg-warm)]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--link-forest)] transition hover:bg-[var(--bg-warm)]"
           >
             <LayoutDashboard className="h-3.5 w-3.5" />
-            <span>Dashboard</span>
+            <span>{t('nav.dashboard')}</span>
           </Link>
         </div>
 
@@ -419,15 +425,15 @@ export default function AppWorkspacePage() {
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="uf-section-kicker">Daily cooking assistant</p>
+              <p className="uf-section-kicker">{t('assistant.title')}</p>
               <h1
                 id="what-to-cook-heading"
                 className="font-editorial mt-1 text-3xl text-[var(--text-charcoal)] sm:text-4xl"
               >
-                What can I cook today?
+                {t('cook.quickPromptsLabel')}
               </h1>
               <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                Quick ideas checked against your actual pantry, Today priorities, and {preferences.maxCookingMinutes}-minute limit.
+                {t('cook.aiNote')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -436,43 +442,55 @@ export default function AppWorkspacePage() {
                 type="button"
                 disabled={loading}
                 onClick={() => triggerQuickAction('Surprise me with a practical recipe using my pantry and preferences.')}
-                className="uf-btn uf-btn-accent"
+                className="uf-btn uf-btn-accent min-h-[44px]"
               >
                 <Wand2 className="h-3.5 w-3.5" />
-                <span>Surprise Me</span>
+                <span>{t('cook.chip.surpriseMe')}</span>
               </button>
             </div>
           </div>
 
           {(todayItems.length > 0 || soonItems.length > 0 || expiringItems.length > 0) && (
             <div className="mt-4 flex flex-wrap gap-2 text-xs">
-              {todayItems.map((item) => (
-                <span
-                  key={`t-${item.ingredientId}`}
-                  className="rounded-full border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-2.5 py-1 font-medium text-[var(--badge-danger-text)]"
-                >
-                  Today: {INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId}
-                </span>
-              ))}
-              {soonItems.map((item) => (
-                <span
-                  key={`s-${item.ingredientId}`}
-                  className="rounded-full border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-2.5 py-1 font-medium text-[var(--badge-warn-text)]"
-                >
-                  Soon: {INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId}
-                </span>
-              ))}
-              {expiringItems.map((item) => (
-                <span
-                  key={`e-${item.ingredientId}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1 text-[var(--text-muted)]"
-                >
-                  <Calendar className="h-3 w-3" />
-                  <span>
-                    {INGREDIENT_BY_ID.get(item.ingredientId)?.name ?? item.ingredientId}: {item.expiryDate}
+              {todayItems.map((item) => {
+                const ing = INGREDIENT_BY_ID.get(item.ingredientId);
+                const label = ing ? getLocalizedIngredientName(ing, uiLanguage) : item.ingredientId;
+                return (
+                  <span
+                    key={`t-${item.ingredientId}`}
+                    className="rounded-full border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-2.5 py-1 font-medium text-[var(--badge-danger-text)]"
+                  >
+                    {t('common.today')}: {label}
                   </span>
-                </span>
-              ))}
+                );
+              })}
+              {soonItems.map((item) => {
+                const ing = INGREDIENT_BY_ID.get(item.ingredientId);
+                const label = ing ? getLocalizedIngredientName(ing, uiLanguage) : item.ingredientId;
+                return (
+                  <span
+                    key={`s-${item.ingredientId}`}
+                    className="rounded-full border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-2.5 py-1 font-medium text-[var(--badge-warn-text)]"
+                  >
+                    {t('common.soon')}: {label}
+                  </span>
+                );
+              })}
+              {expiringItems.map((item) => {
+                const ing = INGREDIENT_BY_ID.get(item.ingredientId);
+                const label = ing ? getLocalizedIngredientName(ing, uiLanguage) : item.ingredientId;
+                return (
+                  <span
+                    key={`e-${item.ingredientId}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1 text-[var(--text-muted)]"
+                  >
+                    <Calendar className="h-3 w-3" />
+                    <span>
+                      {label}: {item.expiryDate}
+                    </span>
+                  </span>
+                );
+              })}
             </div>
           )}
 
@@ -541,7 +559,7 @@ export default function AppWorkspacePage() {
                   htmlFor="free-text-request"
                   className="text-lg font-semibold text-[var(--text-charcoal)]"
                 >
-                  3. What would you like to cook?
+                  {t('cook.requestHeading')}
                 </label>
                 <span className="text-xs text-[var(--text-muted)]">
                   {freeTextRequest.length}/400
@@ -554,11 +572,11 @@ export default function AppWorkspacePage() {
                 maxLength={400}
                 value={freeTextRequest}
                 onChange={(e) => setFreeTextRequest(e.target.value)}
-                placeholder="Example: Invent a new spinach and potato dish using what I have."
+                placeholder={t('cook.requestPlaceholder')}
                 className="uf-textarea mt-3 w-full placeholder:text-[var(--text-muted)] focus:outline-none"
               />
               <p className="mt-2.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                Optional. Your request guides recipe style, but cannot override pantry quantities, diet, allergies, time, or burner limits.
+                {t('cook.aiNote')}
               </p>
 
               {errorBanner && (
@@ -577,23 +595,23 @@ export default function AppWorkspacePage() {
                   type="button"
                   disabled={loading}
                   onClick={() => void handleGenerate()}
-                  className="uf-btn uf-btn-accent w-full px-6 py-3 text-sm sm:w-auto"
+                  className="uf-btn uf-btn-accent min-h-[44px] w-full px-6 py-3 text-sm sm:w-auto"
                 >
                   {loading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      <span aria-live="polite">{LOADING_STAGES[stageIdx]}</span>
+                      <span aria-live="polite">{t('cook.generatingBtn')}</span>
                     </>
                   ) : (
                     <>
                       <Sparkles className="h-4 w-4" aria-hidden="true" />
-                      <span>Generate recipes</span>
+                      <span>{t('cook.generateBtn')}</span>
                     </>
                   )}
                 </button>
 
                 <span className="text-xs text-[var(--text-muted)]">
-                  Fixed at 2 servings per recipe
+                  {t('common.servings', { count: 2 })}
                 </span>
               </div>
             </section>
@@ -630,10 +648,10 @@ export default function AppWorkspacePage() {
           </p>
           <div className="mt-3 flex flex-wrap gap-4 border-t border-[var(--border-subtle)] pt-3">
             <Link href="/privacy" className="font-medium text-[var(--link-forest)] hover:underline">
-              Privacy Policy
+              {t('home.privacyPolicy')}
             </Link>
             <Link href="/terms" className="font-medium text-[var(--link-forest)] hover:underline">
-              Terms of Use
+              {t('home.termsOfUse')}
             </Link>
           </div>
         </footer>
@@ -650,12 +668,12 @@ export default function AppWorkspacePage() {
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>{LOADING_STAGES[stageIdx]}</span>
+              <span>{t('cook.generatingBtn')}</span>
             </>
           ) : (
             <>
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              <span>Generate recipes</span>
+              <span>{t('cook.generateBtn')}</span>
             </>
           )}
         </button>

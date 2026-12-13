@@ -19,12 +19,19 @@ import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { CookingModeModal } from '@/components/CookingModeModal';
 import { WatchAndCook } from '@/components/WatchAndCook';
+import {
+  getLocalizedIngredientName,
+  resolveIngredientAlias,
+} from '@/lib/ingredients/dictionary';
 import { getRecipeVisual } from '@/lib/recipes/visuals';
 import { validateRecipeCandidate } from '@/lib/validator/engine';
 import { RecipeCandidate } from '@/lib/types';
+import { TranslationKey } from '@/lib/i18n/types';
 
 export default function SavedRecipesPage() {
   const {
+    uiLanguage,
+    t,
     isOnline,
     pantry,
     preferences,
@@ -67,6 +74,14 @@ export default function SavedRecipesPage() {
     });
   }, [cookableOnly, favOnly, pantry, preferences, query, quickOnly, savedRecipes]);
 
+  const localizeIngName = (rawName: string) => {
+    const res = resolveIngredientAlias(rawName);
+    if (res.status === 'matched') {
+      return getLocalizedIngredientName(res.ingredient, uiLanguage);
+    }
+    return rawName.replace(/_/g, ' ');
+  };
+
   return (
     <div className="min-h-screen bg-[var(--bg-ivory)] pb-24 text-[var(--text-charcoal)] md:pb-8">
       <AppNavbar />
@@ -77,16 +92,16 @@ export default function SavedRecipesPage() {
             role="status"
             className="rounded-2xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-4 py-3 text-xs font-medium text-[var(--badge-warn-text)]"
           >
-            You&apos;re offline — changes are saved on this device.
+            {t('common.offlineBanner')}
           </div>
         )}
         <div className="space-y-4">
           <div>
             <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
-              Saved &amp; Favourite Recipes
+              {t('saved.title')}
             </h1>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Recipes you saved for quick access and Watch &amp; Cook videos.
+              {t('saved.subtitle')}
             </p>
           </div>
 
@@ -97,7 +112,7 @@ export default function SavedRecipesPage() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search saved recipes..."
+                placeholder={t('saved.searchPlaceholder')}
                 className="uf-input w-full pl-9 text-xs"
               />
             </div>
@@ -107,41 +122,41 @@ export default function SavedRecipesPage() {
                 type="button"
                 onClick={() => setFavOnly((f) => !f)}
                 aria-pressed={favOnly}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition ${
                   favOnly
                     ? 'border-[var(--terracotta)] bg-[var(--badge-danger-bg)] text-[var(--terracotta)]'
                     : 'border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                 }`}
               >
                 <Heart className={`h-3.5 w-3.5 ${favOnly ? 'fill-current' : ''}`} />
-                <span>Favourites</span>
+                <span>{t('saved.favourites')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setCookableOnly((c) => !c)}
                 aria-pressed={cookableOnly}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition ${
                   cookableOnly
                     ? 'border-[var(--primary-forest)] bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)]'
                     : 'border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                 }`}
               >
                 <UtensilsCrossed className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Cookable now</span>
+                <span>{t('saved.cookableNow')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setQuickOnly((q) => !q)}
                 aria-pressed={quickOnly}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition ${
                   quickOnly
                     ? 'border-[var(--primary-forest)] bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)]'
                     : 'border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                 }`}
               >
-                <span>Quick (&le; 25m)</span>
+                <span>{t('saved.quick25')}</span>
               </button>
             </div>
           </div>
@@ -152,17 +167,17 @@ export default function SavedRecipesPage() {
             <Bookmark className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
             <p className="mt-3 text-sm font-medium text-[var(--text-charcoal)]">
               {savedRecipes.length === 0
-                ? 'No saved recipes yet'
-                : 'No saved recipes match your filter'}
+                ? t('saved.emptyTitle')
+                : t('saved.emptyFiltered')}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Bookmark any recipe in the Cooking Workspace to keep it here.
+              {t('saved.emptyBody')}
             </p>
             <Link
               href="/app"
               className="mt-5 inline-flex min-h-[44px] items-center rounded-lg bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
             >
-              Go to Cook Workspace
+              {t('history.goToCook')}
             </Link>
           </div>
         ) : (
@@ -200,14 +215,14 @@ export default function SavedRecipesPage() {
                     )}
 
                     <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                      <span>{rec.candidate.cookingMinutes}m</span>
+                      <span>{t('common.minutesShort', { count: rec.candidate.cookingMinutes })}</span>
                       {isOriginal ? (
                         <span className="font-medium text-[var(--text-muted)]">
-                          Original recipe
+                          {t('saved.originalRecipe')}
                         </span>
                       ) : (
                         <span className="font-semibold text-[var(--link-forest)]">
-                          Score: {rec.validation?.score.total}/100
+                          {t('results.scoreLabel', { score: rec.validation?.score.total ?? 0 })}
                         </span>
                       )}
                     </div>
@@ -216,14 +231,7 @@ export default function SavedRecipesPage() {
                       {rec.candidate.name}
                     </h2>
 
-                    <div
-                      className="flex items-center gap-1 text-xs text-[var(--text-muted)]"
-                      aria-label={
-                        typeof rec.rating === 'number'
-                          ? `Rated ${rec.rating} out of 5 stars`
-                          : 'Not rated yet'
-                      }
-                    >
+                    <div className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
                       {[1, 2, 3, 4, 5].map((star) => (
                         <Star
                           key={star}
@@ -238,7 +246,7 @@ export default function SavedRecipesPage() {
                       <span className="ml-1.5 text-[11px]">
                         {typeof rec.rating === 'number'
                           ? `${rec.rating}/5`
-                          : 'Unrated'}
+                          : t('saved.unrated')}
                       </span>
                     </div>
 
@@ -249,7 +257,7 @@ export default function SavedRecipesPage() {
                     {rec.video && (
                       <p className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--link-forest)]">
                         <Video className="h-3 w-3" aria-hidden="true" />
-                        <span>Video attached</span>
+                        <span>{t('saved.videoAttached')}</span>
                       </p>
                     )}
                   </div>
@@ -266,7 +274,7 @@ export default function SavedRecipesPage() {
                       className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-forest)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--primary-forest-dark)]"
                     >
                       <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Cook</span>
+                      <span>{t('common.cook')}</span>
                     </button>
                     <button
                       type="button"
@@ -277,13 +285,13 @@ export default function SavedRecipesPage() {
                       className="inline-flex min-h-[44px] items-center gap-1 px-2.5 py-2 text-xs font-medium text-[var(--link-forest)] underline-offset-4 hover:underline"
                     >
                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Details</span>
+                      <span>{t('common.details')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => toggleFavouriteRecipe(rec.signature)}
                       className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
-                      aria-label="Toggle favourite"
+                      aria-label={t('results.toggleFavourite')}
                     >
                       <Heart
                         className={`h-4 w-4 ${
@@ -297,7 +305,7 @@ export default function SavedRecipesPage() {
                       type="button"
                       onClick={() => removeSavedRecipe(rec.signature)}
                       className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--text-muted)] hover:text-[var(--badge-danger-text)]"
-                      aria-label={`Remove ${rec.candidate.name}`}
+                      aria-label={`${t('common.remove')} ${rec.candidate.name}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -331,8 +339,8 @@ export default function SavedRecipesPage() {
               <button
                 type="button"
                 onClick={() => setInspectingSig(null)}
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
-                aria-label="Close recipe details"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-warm)]"
+                aria-label={t('common.close')}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -345,7 +353,7 @@ export default function SavedRecipesPage() {
 
               <div>
                 <h3 className="font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  Ingredients
+                  {t('cooking.ingredients')}
                 </h3>
                 <ul className="mt-2 divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)]">
                   {inspecting.candidate.ingredients.map((ing, i) => (
@@ -353,11 +361,9 @@ export default function SavedRecipesPage() {
                       key={i}
                       className="flex justify-between px-3 py-2 text-[var(--text-charcoal)]"
                     >
-                      <span className="capitalize">
-                        {ing.ingredientName.replace(/_/g, ' ')}
-                      </span>
+                      <span>{localizeIngName(ing.ingredientName)}</span>
                       <span>
-                        {ing.quantity} {ing.unit}
+                        {ing.quantity} {t(`unit.${ing.unit}` as TranslationKey)}
                       </span>
                     </li>
                   ))}
@@ -366,7 +372,7 @@ export default function SavedRecipesPage() {
 
               <div>
                 <h3 className="font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  Steps
+                  {t('results.cookingSteps')}
                 </h3>
                 <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[var(--text-charcoal)]">
                   {inspecting.candidate.steps.map((s, i) => (
@@ -379,21 +385,22 @@ export default function SavedRecipesPage() {
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                    Personal Cooking Journal
+                    {t('saved.journalTitle')}
                   </h3>
                   {(inspecting.cookedCount ?? 0) > 0 && (
                     <span className="text-[11px] text-[var(--link-forest)]">
-                      Cooked {inspecting.cookedCount} time
-                      {inspecting.cookedCount === 1 ? '' : 's'}
+                      {inspecting.cookedCount}×
                       {inspecting.lastCookedAt
-                        ? ` • Last: ${new Date(inspecting.lastCookedAt).toLocaleDateString()}`
+                        ? ` • ${new Date(inspecting.lastCookedAt).toLocaleDateString()}`
                         : ''}
                     </span>
                   )}
                 </div>
 
                 <div className="mt-2.5 flex items-center gap-1.5">
-                  <span className="mr-1 text-[11px] text-[var(--text-muted)]">Your rating:</span>
+                  <span className="mr-1 text-[11px] text-[var(--text-muted)]">
+                    {t('saved.yourRating')}
+                  </span>
                   {[1, 2, 3, 4, 5].map((star) => {
                     const filled = (inspecting.rating ?? 0) >= star;
                     return (
@@ -405,8 +412,8 @@ export default function SavedRecipesPage() {
                             rating: star,
                           })
                         }
-                        aria-label={`Rate ${star} out of 5`}
-                        className="rounded p-1 hover:bg-[var(--bg-warm)]"
+                        aria-label={`${star}/5`}
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded p-1 hover:bg-[var(--bg-warm)]"
                       >
                         <Star
                           className={`h-4 w-4 ${
@@ -425,7 +432,7 @@ export default function SavedRecipesPage() {
                     htmlFor="journal-notes"
                     className="block text-[11px] font-medium text-[var(--text-charcoal)]"
                   >
-                    Personal notes &amp; modifications
+                    {t('saved.notesLabel')}
                   </label>
                   <textarea
                     id="journal-notes"
@@ -433,7 +440,7 @@ export default function SavedRecipesPage() {
                     maxLength={1000}
                     value={journalDraft}
                     onChange={(e) => setJournalDraft(e.target.value)}
-                    placeholder="e.g. Less chilli next time, add extra curry leaves..."
+                    placeholder={t('saved.notesPlaceholder')}
                     className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-charcoal)]"
                   />
                   <button
@@ -443,9 +450,9 @@ export default function SavedRecipesPage() {
                         notes: journalDraft.trim(),
                       })
                     }
-                    className="rounded-lg bg-[var(--primary-forest)] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
+                    className="min-h-[40px] rounded-lg bg-[var(--primary-forest)] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
                   >
-                    Save note
+                    {t('saved.saveNote')}
                   </button>
                 </div>
               </div>
