@@ -14,9 +14,13 @@ const ALLERGEN_STEP_KEYWORDS: Record<AllergenTag, string[]> = {
 const NEGATION_PREFIX =
   "(?:do not|don't|never|avoid|skip|without|no|exclude|omit|free of)\\s+(?:adding\\s+|using\\s+|any\\s+)?(?:\\w+\\s+){0,2}";
 
+const NON_DAIRY_PHRASES =
+  /\b(?:coconut|almond|oat|soy|soya|rice|cashew)\s+milk\b|\b(?:peanut|almond|cashew|cocoa|shea)\s+butter\b/gi;
+
 /**
  * Checks step text for positive mentions of any selected allergen.
- * Ignores explicitly negated phrases (e.g., "without peanuts", "do not add peanuts or peanut oil").
+ * Ignores explicitly negated phrases (e.g., "without peanuts", "do not add peanuts or peanut oil")
+ * and non-dairy phrases like "coconut milk" or "peanut butter" when checking for milk.
  */
 export function findAllergensInSteps(
   steps: string[],
@@ -42,7 +46,10 @@ export function findAllergensInSteps(
       `${NEGATION_PREFIX}(?:${escapedAll})\\b(?:\\s*(?:,|or|and)\\s*(?:any\\s+)?(?:${escapedAll})\\b)*`,
       'gi'
     );
-    const cleaned = combinedSteps.replace(negListRegex, ' ');
+    let cleaned = combinedSteps.replace(negListRegex, ' ');
+    if (allergen === 'milk') {
+      cleaned = cleaned.replace(NON_DAIRY_PHRASES, ' ');
+    }
 
     for (const kw of keywords) {
       const escapedKw = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

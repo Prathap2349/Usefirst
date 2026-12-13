@@ -35,7 +35,7 @@ export default function PrivacyPage() {
             <section>
               <h2 className="text-base font-semibold">2. What is sent to external AI services</h2>
               <p className="mt-1 text-[var(--text-muted)]">
-                When you click Generate Recipes, your entered ingredients, cooking preferences (diet, allergies, excluded items, time and burner limits), and optional cooking request are sent through our server to Google Gemini (or Groq when the backup AI provider is used) to generate recipe suggestions. These providers do not receive your account profile or unrelated local history.
+                When you click Generate Recipes, your entered ingredients, cooking preferences (diet, allergies, excluded items, time and burner limits), and optional cooking request are sent through our server to Google Gemini (or Groq when the backup AI provider is used) to generate recipe suggestions. If you use the optional Grocery Photo Scanner, the uploaded image is sent to Gemini Vision for ingredient detection and is not stored on our server. Optional Voice Input uses your browser&apos;s built-in Web Speech API (when supported) and only resolved ingredient items you confirm are added to your pantry.
               </p>
             </section>
 

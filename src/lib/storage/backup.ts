@@ -94,6 +94,10 @@ const SavedRecipeRecordSchema = z.object({
   source: z.enum(['ai', 'fallback', 'original']).optional(),
   score: z.number().finite().min(0).max(100).optional(),
   video: z.any().optional(), // sanitized immediately by sanitizeSavedRecipes
+  rating: z.number().int().min(1).max(5).optional(),
+  notes: z.string().max(1000).optional(),
+  cookedCount: z.number().int().min(0).max(10000).optional(),
+  lastCookedAt: z.string().max(40).optional(),
 });
 
 const HistoryRecordSchema = z.object({

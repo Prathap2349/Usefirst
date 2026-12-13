@@ -545,53 +545,76 @@ export function WatchAndCook({
                       <div className="space-y-2">
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           {searchState.results.map((item) => (
-                            <button
+                            <div
                               key={item.videoId}
-                              type="button"
-                              onClick={() => handleSelectSearchResult(item)}
-                              className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-2 text-left transition hover:border-[var(--primary-forest)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary-forest)]"
-                              aria-label={`Select video ${item.title} by ${item.channelTitle}`}
+                              className="flex flex-col justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-2 transition hover:border-[var(--primary-forest)]"
                             >
-                              <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-neutral-900">
-                                {!brokenThumbs[item.videoId] ? (
-                                  <Image
-                                    src={item.thumbnail}
-                                    alt={item.title}
-                                    fill
-                                    sizes="96px"
-                                    onError={() =>
-                                      setBrokenThumbs((prev) => ({
-                                        ...prev,
-                                        [item.videoId]: true,
-                                      }))
-                                    }
-                                    className="object-cover"
-                                  />
-                                ) : (
-                                  <div className="flex h-full w-full items-center justify-center text-neutral-400">
-                                    <Video className="h-5 w-5" />
-                                  </div>
-                                )}
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleSelectSearchResult(item)}
+                                className="flex items-start gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary-forest)]"
+                                aria-label={`Select and preview video ${item.title} by ${item.channelTitle}`}
+                              >
+                                <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-neutral-900">
+                                  {!brokenThumbs[item.videoId] ? (
+                                    <Image
+                                      src={item.thumbnail}
+                                      alt={item.title}
+                                      fill
+                                      sizes="96px"
+                                      onError={() =>
+                                        setBrokenThumbs((prev) => ({
+                                          ...prev,
+                                          [item.videoId]: true,
+                                        }))
+                                      }
+                                      className="object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex h-full w-full items-center justify-center text-neutral-400">
+                                      <Video className="h-5 w-5" />
+                                    </div>
+                                  )}
+                                </div>
 
-                              <div className="min-w-0 flex-1">
-                                <span
-                                  className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                                    item.bestMatch
-                                      ? 'bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
-                                      : 'bg-[var(--bg-warm)] text-[var(--text-muted)]'
-                                  }`}
+                                <div className="min-w-0 flex-1">
+                                  <span
+                                    className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                      item.bestMatch
+                                        ? 'bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
+                                        : 'bg-[var(--bg-warm)] text-[var(--text-muted)]'
+                                    }`}
+                                  >
+                                    {item.bestMatch ? 'Best match' : 'Related'}
+                                  </span>
+                                  <p className="mt-1 line-clamp-2 text-xs font-medium text-[var(--text-charcoal)]">
+                                    {item.title}
+                                  </p>
+                                  <p className="mt-0.5 truncate text-[10px] text-[var(--text-muted)]">
+                                    {item.channelTitle}
+                                  </p>
+                                </div>
+                              </button>
+
+                              <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-1.5 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectSearchResult(item)}
+                                  className="font-semibold text-[var(--primary-forest)] hover:underline"
                                 >
-                                  {item.bestMatch ? 'Best match' : 'Related'}
-                                </span>
-                                <p className="mt-1 line-clamp-2 text-xs font-medium text-[var(--text-charcoal)]">
-                                  {item.title}
-                                </p>
-                                <p className="mt-0.5 truncate text-[10px] text-[var(--text-muted)]">
-                                  {item.channelTitle}
-                                </p>
+                                  Select &amp; attach
+                                </button>
+                                <a
+                                  href={buildWatchUrl(item.videoId)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
+                                >
+                                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                  <span>Watch</span>
+                                </a>
                               </div>
-                            </button>
+                            </div>
                           ))}
                         </div>
                         <p className="text-[10px] text-[var(--text-muted)]">
@@ -605,6 +628,12 @@ export function WatchAndCook({
                 {!searching && searchState?.status === 'quota_exceeded' && (
                   <div className="rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] p-3 text-xs text-[var(--badge-warn-text)]">
                     Daily in-app search limit reached. You can still open YouTube search below.
+                  </div>
+                )}
+
+                {!searching && searchState?.status === 'not_configured' && (
+                  <div className="rounded-xl border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] p-3 text-xs text-[var(--badge-warn-text)]">
+                    In-app YouTube search is not configured on this server. Use &ldquo;Open in YouTube&rdquo; or paste a video link below.
                   </div>
                 )}
 

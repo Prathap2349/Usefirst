@@ -115,7 +115,7 @@ export function AppNavbar() {
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-ivory)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:px-8">
           {/* Brand */}
-          <Link href="/" className="flex shrink-0 items-center gap-2.5">
+          <Link href="/" className="flex min-h-[44px] shrink-0 items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--primary-forest)] text-white shadow-xs">
               <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
             </div>
@@ -141,13 +141,14 @@ export function AppNavbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs transition ${
                     active
-                      ? 'bg-[var(--primary-forest)] text-white'
-                      : 'text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
+                      ? 'bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)]'
+                      : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-warm)] hover:text-[var(--text-charcoal)]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{item.label}</span>
                 </Link>
               );
@@ -158,7 +159,7 @@ export function AppNavbar() {
           <div className="flex shrink-0 items-center gap-2">
             {/* AI Status */}
             <div
-              className="hidden items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-charcoal)] xl:inline-flex"
+              className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-[11px] font-medium text-[var(--text-charcoal)] xl:inline-flex"
               title="Server-side AI service status"
             >
               {aiAvailable === null ? (
@@ -188,7 +189,7 @@ export function AppNavbar() {
               <button
                 type="button"
                 onClick={() => void syncNow()}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--badge-danger-text)] transition hover:opacity-90"
+                className="inline-flex h-9 items-center gap-1 rounded-full border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-3 text-[11px] font-medium text-[var(--badge-danger-text)] transition hover:opacity-90"
                 title="Sync failed — click to retry"
               >
                 {renderSyncPill()}
@@ -197,7 +198,7 @@ export function AppNavbar() {
             ) : (
               <Link
                 href="/settings"
-                className={`${user ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:text-[var(--text-charcoal)]`}
+                className={`${user ? 'inline-flex' : 'hidden sm:inline-flex'} h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-[11px] font-medium text-[var(--text-muted)] transition hover:text-[var(--text-charcoal)]`}
                 title="Storage & sync status"
               >
                 {renderSyncPill()}
@@ -208,7 +209,7 @@ export function AppNavbar() {
             <button
               type="button"
               onClick={cycleTheme}
-              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-2 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
               title={`Theme: ${themeMode} (click to switch)`}
               aria-label={`Switch theme (current: ${themeMode})`}
             >
@@ -218,9 +219,9 @@ export function AppNavbar() {
             {/* Auth / Account */}
             <Link
               href="/auth"
-              className="hidden items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)] sm:inline-flex"
+              className="hidden h-10 items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)] sm:inline-flex"
             >
-              <UserCircle2 className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
+              <UserCircle2 className="h-4 w-4 text-[var(--link-forest)]" aria-hidden="true" />
               <span>{user ? 'Account' : 'Sign in'}</span>
             </Link>
 
@@ -228,7 +229,7 @@ export function AppNavbar() {
             <button
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="inline-flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-2 text-[var(--text-charcoal)] lg:hidden"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-charcoal)] lg:hidden"
               aria-label="Toggle navigation menu"
               aria-expanded={mobileOpen}
             >
@@ -244,7 +245,7 @@ export function AppNavbar() {
         {/* Mobile/Tablet Drawer */}
         {mobileOpen && (
           <div className="border-t border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-3 lg:hidden">
-            <nav className="grid grid-cols-2 gap-2" aria-label="Mobile navigation drawer">
+            <nav className="grid grid-cols-2 gap-1.5" aria-label="Mobile navigation drawer">
               {NAV_ITEMS.map((item) => {
                 const active = pathname === item.href;
                 const Icon = item.icon;
@@ -252,14 +253,15 @@ export function AppNavbar() {
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => setMobileOpen(false)}
-                    className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium ${
+                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-[10px] px-3 py-2 text-xs transition ${
                       active
-                        ? 'bg-[var(--primary-forest)] text-white'
-                        : 'border border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-charcoal)]'
+                        ? 'bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)]'
+                        : 'font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                     }`}
                   >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{item.label}</span>
                   </Link>
                 );
@@ -267,9 +269,9 @@ export function AppNavbar() {
               <Link
                 href="/auth"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-xs font-medium text-[var(--text-charcoal)]"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
               >
-                <UserCircle2 className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
+                <UserCircle2 className="h-4 w-4 shrink-0 text-[var(--link-forest)]" aria-hidden="true" />
                 <span>{user ? 'Account' : 'Sign in'}</span>
               </Link>
             </nav>
@@ -290,10 +292,11 @@ export function AppNavbar() {
               <Link
                 key={item.label}
                 href={item.href}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium ${
+                aria-current={active ? 'page' : undefined}
+                className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] ${
                   active
-                    ? 'text-[var(--primary-forest)]'
-                    : 'text-[var(--text-muted)]'
+                    ? 'font-semibold text-[var(--link-forest)]'
+                    : 'font-medium text-[var(--text-muted)]'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />

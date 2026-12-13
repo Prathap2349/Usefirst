@@ -18,6 +18,8 @@ import {
 import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { MasalaBoxEditor } from '@/components/MasalaBoxEditor';
+import { DEFAULT_MASALA_BOX_IDS } from '@/lib/storage/defaults';
 import { ThemeMode } from '@/lib/types';
 
 type DestructiveAction =
@@ -34,6 +36,8 @@ export default function SettingsPage() {
   const {
     themeMode,
     setThemeMode,
+    preferences,
+    setPreferences,
     storageMode,
     syncStatus,
     isOnline,
@@ -155,9 +159,9 @@ export default function SettingsPage() {
     <div className="min-h-screen bg-[var(--bg-ivory)] text-[var(--text-charcoal)]">
       <AppNavbar />
 
-      <main id="main" className="mx-auto max-w-4xl space-y-6 px-4 py-8 pb-24 sm:px-6 md:pb-8 lg:px-8">
-        <div>
-          <h1 className="font-editorial text-3xl text-[var(--text-charcoal)]">
+      <main id="main" className="mx-auto max-w-7xl space-y-8 px-4 py-8 pb-24 sm:px-6 md:pb-8 lg:px-8">
+        <div className="border-b border-[var(--border-subtle)] pb-6">
+          <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
             Settings &amp; Privacy
           </h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -165,8 +169,32 @@ export default function SettingsPage() {
           </p>
         </div>
 
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+          {/* Side menu (desktop) / Top row (mobile) */}
+          <nav
+            aria-label="Settings sections"
+            className="uf-panel flex flex-wrap gap-1.5 p-3 lg:sticky lg:top-24 lg:col-span-3 lg:flex-col"
+          >
+            {[
+              { href: '#appearance', label: 'Appearance' },
+              { href: '#masala-box', label: 'Masala box' },
+              { href: '#storage', label: 'Storage & Sync' },
+              { href: '#backup', label: 'Backup & Restore' },
+              { href: '#clear-data', label: 'Clear data' },
+            ].map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="inline-flex min-h-[42px] items-center rounded-[10px] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--sage-soft)] hover:text-[var(--link-forest)]"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="space-y-6 lg:col-span-9">
         {/* Appearance */}
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-xs">
+        <section id="appearance" className="uf-panel scroll-mt-24">
           <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
             Appearance
           </h2>
@@ -189,10 +217,10 @@ export default function SettingsPage() {
                   key={opt.value}
                   type="button"
                   onClick={() => setThemeMode(opt.value)}
-                  className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-xs font-medium transition ${
+                  className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border py-3 text-xs font-medium transition ${
                     active
-                      ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)] ring-1 ring-[var(--primary-forest)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
+                      ? 'border-[var(--primary-forest)] bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)] ring-1 ring-[var(--primary-forest)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                   }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
@@ -203,8 +231,18 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        {/* My masala box */}
+        <section id="masala-box" className="uf-panel scroll-mt-24 space-y-3">
+          <MasalaBoxEditor
+            selectedIds={preferences.masalaBox ?? DEFAULT_MASALA_BOX_IDS}
+            onChange={(nextIds) =>
+              setPreferences({ ...preferences, masalaBox: nextIds })
+            }
+          />
+        </section>
+
         {/* Storage Mode & Privacy Explanation */}
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-xs space-y-4">
+        <section id="storage" className="uf-panel scroll-mt-24 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               {storageMode === 'cloud' && user ? (
@@ -250,7 +288,7 @@ export default function SettingsPage() {
             ) : (
               <Link
                 href="/auth"
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--primary-forest)] hover:bg-[var(--bg-warm)]"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--link-forest)] hover:bg-[var(--bg-warm)]"
               >
                 {supabaseConfigured
                   ? 'Sign in for optional cloud sync'
@@ -259,8 +297,8 @@ export default function SettingsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-4">
+          <div className="grid grid-cols-1 gap-6 pt-2 text-xs sm:grid-cols-2">
+            <div>
               <p className="font-semibold text-[var(--text-charcoal)]">
                 What is stored locally
               </p>
@@ -268,7 +306,7 @@ export default function SettingsPage() {
                 Pantry ingredients, quantities, priorities, expiry dates, saved recipes, and generation history are stored in IndexedDB; preferences and theme are stored in localStorage. Local browser storage is specific to this device and browser—signing into the same Google/Gmail account on another device does not automatically synchronize local browser storage.
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-4">
+            <div>
               <p className="font-semibold text-[var(--text-charcoal)]">
                 External AI &amp; Cloud storage
               </p>
@@ -280,9 +318,9 @@ export default function SettingsPage() {
         </section>
 
         {/* Export & Import */}
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-xs">
+        <section id="backup" className="uf-panel scroll-mt-24">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-[var(--primary-forest)]" />
+            <ShieldCheck className="h-5 w-5 text-[var(--link-forest)]" />
             <h2 className="text-base font-semibold text-[var(--text-charcoal)]">
               Data Export &amp; Import
             </h2>
@@ -295,7 +333,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={handleDownloadBackup}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary-forest)] px-4 py-2.5 text-xs font-medium text-white hover:bg-[var(--primary-forest-dark)]"
+              className="uf-btn uf-btn-primary text-xs"
             >
               <Download className="h-4 w-4" />
               <span>Export personal data (JSON)</span>
@@ -304,7 +342,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-4 py-2.5 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+              className="uf-btn uf-btn-secondary text-xs"
             >
               <Upload className="h-4 w-4" />
               <span>Import backup</span>
@@ -326,7 +364,7 @@ export default function SettingsPage() {
         </section>
 
         {/* Destructive Controls */}
-        <section className="rounded-2xl border border-[var(--badge-danger-border)] bg-[var(--surface)] p-6 shadow-xs">
+        <section id="clear-data" className="uf-panel scroll-mt-24 border-[var(--badge-danger-border)]">
           <h2 className="text-base font-semibold text-[var(--badge-danger-text)]">
             Clear Data &amp; Account Controls
           </h2>
@@ -411,6 +449,8 @@ export default function SettingsPage() {
             <Link href="/terms" className="hover:underline">
               Terms of Use
             </Link>
+          </div>
+        </div>
           </div>
         </div>
       </main>

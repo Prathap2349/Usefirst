@@ -77,7 +77,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 | `NEXT_PUBLIC_SITE_URL` | Recommended | Public base URL for metadata, `robots.txt`, and `sitemap.xml` (default `http://localhost:3000`). |
 | `GEMINI_API_KEY` | Recommended | Primary server-side Google Gemini API key. |
 | `GEMINI_API_KEY_BACKUP` / `GEMINI_API_KEY_2` / `GEMINI_API_KEYS` | Optional | Backup Gemini keys rotated automatically when quota is exhausted. |
-| `GEMINI_MODEL` | Optional | Gemini model ID (defaults to `gemini-3.5-flash`). |
+| `GEMINI_MODEL` | Optional | Gemini model ID (defaults to `gemini-3.6-flash`). |
 | `GEMINI_TEMPERATURE` | Optional | Generation temperature clamped `0.2`–`1.0` (defaults to `0.8`). |
 | `GROQ_API_KEY` | Optional | Server-side Groq API key used automatically when Gemini fails or is unconfigured. |
 | `GROQ_MODEL` | Optional | Groq model ID (defaults to `openai/gpt-oss-20b`). |

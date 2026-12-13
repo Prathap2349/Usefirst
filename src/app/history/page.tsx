@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
   Eye,
   History,
   Play,
+  Search,
   ShieldX,
   Trash2,
   X,
@@ -24,15 +25,26 @@ export default function HistoryPage() {
   const [cookingRecipe, setCookingRecipe] = useState<RecipeCandidate | null>(
     null
   );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'accepted' | 'rejected'>('all');
+
+  const filteredHistory = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return history.filter((item) => {
+      if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+      if (q && !item.recipeName.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [history, searchQuery, statusFilter]);
 
   return (
     <div className="min-h-screen bg-[var(--bg-ivory)] pb-24 text-[var(--text-charcoal)] md:pb-8">
       <AppNavbar />
 
-      <main id="main" className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <main id="main" className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="font-editorial text-3xl text-[var(--text-charcoal)]">
+            <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
               Generation History
             </h1>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -44,7 +56,7 @@ export default function HistoryPage() {
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-3.5 py-2 text-xs font-medium text-[var(--badge-danger-text)]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] px-4 py-2 text-xs font-medium text-[var(--badge-danger-text)]"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Clear all history</span>
@@ -52,28 +64,73 @@ export default function HistoryPage() {
           )}
         </div>
 
-        {history.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface)] p-10 text-center">
+        {history.length > 0 && (
+          <div className="uf-panel-muted flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search history by recipe name..."
+                aria-label="Search history"
+                className="uf-input w-full pl-10 text-xs"
+              />
+            </div>
+            <div
+              className="inline-flex flex-wrap items-center gap-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] p-1"
+              role="group"
+              aria-label="Filter history by status"
+            >
+              {(['all', 'accepted', 'rejected'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  aria-pressed={statusFilter === status}
+                  className={`min-h-[36px] rounded-[7px] px-3 py-1.5 text-xs capitalize transition ${
+                    statusFilter === status
+                      ? 'bg-[var(--sage-soft)] font-semibold text-[var(--link-forest)]'
+                      : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-charcoal)]'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {filteredHistory.length === 0 ? (
+          <div className="uf-panel border-dashed py-12 text-center">
             <History className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
             <p className="mt-3 text-sm font-medium text-[var(--text-charcoal)]">
-              No generation history yet
+              {history.length === 0
+                ? 'No generation history yet'
+                : 'No history records match your filter'}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Generate recipes in the Cooking Workspace to see accepted and rejected records here.
+              {history.length === 0
+                ? 'Generate recipes in the Cooking Workspace to see accepted and rejected records here.'
+                : 'Try clearing your search or switching the status filter.'}
             </p>
             <Link
               href="/app"
-              className="mt-5 inline-block rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white"
+              className="uf-btn uf-btn-primary mt-5 text-xs"
             >
               Go to Cook Workspace
             </Link>
           </div>
         ) : (
-          <ul className="space-y-3">
-            {history.map((item) => (
+          <div className="uf-panel py-2">
+            <ul className="divide-y divide-[var(--border-subtle)]">
+            {filteredHistory.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-xs"
+                className="flex flex-wrap items-center justify-between gap-4 py-4"
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -102,7 +159,7 @@ export default function HistoryPage() {
                   <button
                     type="button"
                     onClick={() => setInspecting(item)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-1.5 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
                   >
                     <Eye className="h-3.5 w-3.5" />
                     <span>Reopen</span>
@@ -110,7 +167,7 @@ export default function HistoryPage() {
                   <button
                     type="button"
                     onClick={() => deleteHistoryRecord(item.id)}
-                    className="rounded-xl p-2 text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-2 text-[var(--text-muted)] hover:bg-[var(--badge-danger-bg)] hover:text-[var(--badge-danger-text)]"
                     aria-label={`Delete ${item.recipeName}`}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -118,7 +175,8 @@ export default function HistoryPage() {
                 </div>
               </li>
             ))}
-          </ul>
+            </ul>
+          </div>
         )}
       </main>
 

@@ -58,26 +58,31 @@ export function StepTimersPanel({ currentStepLabel }: StepTimersPanelProps) {
   const [customMinutes, setCustomMinutes] = useState('5');
   const [finishedAlert, setFinishedAlert] = useState<string | null>(null);
 
+  const hasRunning = timers.some((t) => t.running);
+
   useEffect(() => {
-    const hasRunning = timers.some((t) => t.running);
     if (!hasRunning) return;
 
     const id = setInterval(() => {
+      let newlyFinishedLabel: string | null = null;
       setTimers((prev) =>
         prev.map((t) => {
           if (!t.running) return t;
           if (t.remainingSeconds <= 1) {
-            playChime();
-            setFinishedAlert(`${t.label} finished!`);
+            newlyFinishedLabel = t.label;
             return { ...t, remainingSeconds: 0, running: false };
           }
           return { ...t, remainingSeconds: t.remainingSeconds - 1 };
         })
       );
+      if (newlyFinishedLabel) {
+        playChime();
+        setFinishedAlert(`${newlyFinishedLabel} finished!`);
+      }
     }, 1000);
 
     return () => clearInterval(id);
-  }, [timers]);
+  }, [hasRunning]);
 
   const addTimer = (minutes: number, label: string) => {
     const secs = Math.max(60, Math.min(180 * 60, Math.round(minutes * 60)));

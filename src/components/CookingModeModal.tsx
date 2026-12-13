@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -38,7 +38,13 @@ export function CookingModeModal({
   videoId,
   onClose,
 }: CookingModeModalProps) {
-  const { pantry, deductCookedIngredients, showToast } = useAppStore();
+  const {
+    pantry,
+    deductCookedIngredients,
+    canUndoDeduction,
+    undoLastDeduction,
+    showToast,
+  } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<'steps' | 'video'>('steps');
   const [videoPlaying, setVideoPlaying] = useState(false);
@@ -48,6 +54,12 @@ export function CookingModeModal({
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [showIngredients, setShowIngredients] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const speechSupported = useSyncExternalStore(
+    () => () => {},
+    () => typeof window !== 'undefined' && 'speechSynthesis' in window,
+    () => false
+  );
 
   // Cooked pantry deduction state
   const [deductionQuantities, setDeductionQuantities] = useState<
@@ -131,18 +143,28 @@ export function CookingModeModal({
   const currentStepText = recipe.steps[stepIdx] ?? '';
   const isDone = completedSteps.includes(stepIdx);
 
+  const stopSpeaking = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  };
+
   const readStepAloud = () => {
-    if (
-      typeof window === 'undefined' ||
-      !('speechSynthesis' in window) ||
-      !currentStepText
-    ) {
+    if (!speechSupported || !currentStepText) {
+      return;
+    }
+    if (speaking) {
+      stopSpeaking();
       return;
     }
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(
       `Step ${stepIdx + 1}. ${currentStepText}`
     );
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
+    setSpeaking(true);
     window.speechSynthesis.speak(utter);
   };
 
@@ -162,9 +184,7 @@ export function CookingModeModal({
   };
 
   const goToStep = (nextIdx: number) => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopSpeaking();
     setStepIdx(nextIdx);
   };
 
@@ -311,8 +331,20 @@ export function CookingModeModal({
             </p>
 
             {pantryUpdated ? (
-              <div className="mt-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--badge-passed-bg)] p-4 text-sm text-[var(--badge-passed-text)]">
-                Pantry updated and cooking activity saved.
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--badge-passed-bg)] p-4 text-sm text-[var(--badge-passed-text)]">
+                <span>Pantry updated and cooking activity saved.</span>
+                {canUndoDeduction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      undoLastDeduction();
+                      setPantryUpdated(false);
+                    }}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                  >
+                    Undo deduction
+                  </button>
+                )}
               </div>
             ) : pantryMatches.length === 0 ? (
               <p className="mt-6 text-xs text-[var(--text-muted)]">
@@ -518,15 +550,15 @@ export function CookingModeModal({
                     Step {stepIdx + 1} of {totalSteps}
                   </span>
                   <div className="flex items-center gap-3">
-                    {typeof window !== 'undefined' && 'speechSynthesis' in window && (
+                    {speechSupported && (
                       <button
                         type="button"
                         onClick={readStepAloud}
-                        aria-label="Read current step aloud"
+                        aria-label={speaking ? 'Stop reading step aloud' : 'Read current step aloud'}
                         className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1 text-[11px] font-medium normal-case text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
                       >
                         <Volume2 className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
-                        <span>Read step</span>
+                        <span>{speaking ? 'Stop' : 'Read step'}</span>
                       </button>
                     )}
                     <span>

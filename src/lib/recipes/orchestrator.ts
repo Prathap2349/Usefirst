@@ -7,8 +7,10 @@ import { CURATED_FALLBACK_RECIPES } from '@/lib/recipes/fallbacks';
 import { GeminiGenerationResult } from '@/lib/recipes/gemini';
 import {
   normalizeRecipeName,
+  RatedRecipeHint,
   rankValidatedEntries,
 } from '@/lib/recipes/ranking';
+import { repairSafeRecipeCandidate } from '@/lib/recipes/repairCandidate';
 import {
   generateRequestedDish,
   RequestedDishRawGeneratorFn,
@@ -39,18 +41,21 @@ export type GeminiGeneratorFn = (params: {
   acceptedNames?: string[];
   recentRecipeNames?: string[];
   intent?: RequestIntent;
+  deadlineMs?: number;
   preferredProvider?: AiProviderName;
 }) => Promise<GeminiGenerationResult & { provider?: AiProviderName }>;
 
 const TARGET_RECIPE_COUNT = 3;
 const FIRST_CALL_CANDIDATE_COUNT = 4;
 const MAX_GEMINI_CALLS = 2;
+const TOTAL_GENERATE_BUDGET_MS = 20_000;
 
 export async function orchestrateRecipeGeneration(params: {
   pantry: PantryItem[];
   preferences: CookingPreferences;
   freeTextRequest: string;
   recentRecipeNames?: string[];
+  ratedRecipes?: RatedRecipeHint[];
   lane?: 'all' | 'requested' | 'pantry';
   generator?: GeminiGeneratorFn;
   requestedDishGenerator?: RequestedDishRawGeneratorFn;
@@ -61,12 +66,14 @@ export async function orchestrateRecipeGeneration(params: {
     preferences,
     freeTextRequest,
     recentRecipeNames = [],
+    ratedRecipes = [],
     lane = 'all',
     generator = generateAiCandidates,
     requestedDishGenerator,
     aiConfigured = isAnyAiConfigured(),
   } = params;
 
+  const deadlineMs = Date.now() + TOTAL_GENERATE_BUDGET_MS;
   const { items: pantry } = normalizePantry(rawPantry);
   const intent = analyseRequest({ freeTextRequest, pantry, preferences });
   const requestAnalysis = toRequestAnalysis(intent);
@@ -171,6 +178,9 @@ export async function orchestrateRecipeGeneration(params: {
       if (accepted.length >= TARGET_RECIPE_COUNT) {
         break;
       }
+      if (attempt > 1 && Date.now() + 2500 >= deadlineMs) {
+        break;
+      }
 
       const countToRequest =
         attempt === 1
@@ -190,6 +200,7 @@ export async function orchestrateRecipeGeneration(params: {
             : undefined,
         recentRecipeNames,
         intent,
+        deadlineMs,
         preferredProvider: activeProvider,
       });
 
@@ -202,7 +213,8 @@ export async function orchestrateRecipeGeneration(params: {
         lastErrorMessage = genResult.errorMessage;
         if (
           genResult.errorCode === 'API_KEY_MISSING' ||
-          genResult.errorCode === 'QUOTA_EXCEEDED'
+          genResult.errorCode === 'QUOTA_EXCEEDED' ||
+          genResult.errorCode === 'TIMEOUT'
         ) {
           break;
         }
@@ -210,14 +222,28 @@ export async function orchestrateRecipeGeneration(params: {
       }
 
       for (const rawCandidate of genResult.candidates) {
-        const validation = validateRecipeCandidate(
-          rawCandidate,
+        let candidateForValidation: unknown = rawCandidate;
+        let validation = validateRecipeCandidate(
+          candidateForValidation,
           pantry,
           preferences
         );
 
+        if (!validation.passed) {
+          const repaired = repairSafeRecipeCandidate(rawCandidate);
+          const repairedValidation = validateRecipeCandidate(
+            repaired,
+            pantry,
+            preferences
+          );
+          if (repairedValidation.passed) {
+            candidateForValidation = repaired;
+            validation = repairedValidation;
+          }
+        }
+
         if (validation.passed) {
-          const candidate = rawCandidate as RecipeCandidate;
+          const candidate = candidateForValidation as RecipeCandidate;
           const normName = normalizeRecipeName(candidate.name);
           if (
             seenSignatures.has(validation.normalizedSignature) ||
@@ -287,7 +313,8 @@ export async function orchestrateRecipeGeneration(params: {
     const rankedFallbacks = rankValidatedEntries(
       validFallbacks,
       intent,
-      recentRecipeNames
+      recentRecipeNames,
+      ratedRecipes
     );
 
     for (const fb of rankedFallbacks) {
@@ -303,7 +330,8 @@ export async function orchestrateRecipeGeneration(params: {
   const rankedTop = rankValidatedEntries(
     accepted,
     intent,
-    recentRecipeNames
+    recentRecipeNames,
+    ratedRecipes
   ).slice(0, TARGET_RECIPE_COUNT);
 
   const blockingSummary: string[] = [];

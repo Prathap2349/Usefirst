@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  CalendarDays,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Play,
   Plus,
@@ -15,7 +16,8 @@ import { AppNavbar } from '@/components/AppNavbar';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { CookingModeModal } from '@/components/CookingModeModal';
 import { resolveIngredientAlias } from '@/lib/ingredients/dictionary';
-import { DayOfWeek, MealSlotType, RecipeCandidate } from '@/lib/types';
+import { suggestWeeklyPlan } from '@/lib/recipes/plannerSuggestions';
+import { DayOfWeek, MealSlotType, PlannedMeal, RecipeCandidate } from '@/lib/types';
 
 const DAYS: DayOfWeek[] = [
   'Monday',
@@ -29,10 +31,23 @@ const DAYS: DayOfWeek[] = [
 
 const SLOTS: MealSlotType[] = ['breakfast', 'lunch', 'dinner', 'snacks'];
 
+const SLOT_LABELS: Record<MealSlotType, string> = {
+  breakfast: 'Breakfast',
+  lunch: 'Lunch',
+  dinner: 'Dinner',
+  snacks: 'Snacks',
+};
+
+function getTodayDayOfWeek(): DayOfWeek {
+  const idx = new Date().getDay();
+  return DAYS[idx === 0 ? 6 : idx - 1];
+}
+
 export default function WeeklyPlannerPage() {
   const {
     mealPlan,
     savedRecipes,
+    history,
     pantry,
     addPlannedMeal,
     removePlannedMeal,
@@ -42,19 +57,56 @@ export default function WeeklyPlannerPage() {
     showToast,
   } = useAppStore();
 
-  const [selectedDay, setSelectedDay] = useState<DayOfWeek>('Monday');
+  const todayDay = useMemo(() => getTodayDayOfWeek(), []);
+  const [selectedDay, setSelectedDay] = useState<DayOfWeek>(todayDay);
   const [selectedSlot, setSelectedSlot] = useState<MealSlotType>('lunch');
   const [selectedSavedSig, setSelectedSavedSig] = useState('');
   const [customMealName, setCustomMealName] = useState('');
+  const [draggedMealId, setDraggedMealId] = useState<string | null>(null);
+  const [openMobileDays, setOpenMobileDays] = useState<Record<string, boolean>>(() => ({
+    [todayDay]: true,
+  }));
   const [cookingTarget, setCookingTarget] = useState<{
     recipe: RecipeCandidate;
     videoId?: string;
   } | null>(null);
   const [copyFromDay, setCopyFromDay] = useState<DayOfWeek | ''>('');
 
-  const handleCopyDay = (targetDay: DayOfWeek) => {
-    if (!copyFromDay || copyFromDay === targetDay) return;
-    const sourceMeals = mealPlan.filter((m) => m.day === copyFromDay);
+  const addSavedSelectRef = useRef<HTMLSelectElement | null>(null);
+
+  const handleSelectCellToAdd = (day: DayOfWeek, slot: MealSlotType) => {
+    setSelectedDay(day);
+    setSelectedSlot(slot);
+    addSavedSelectRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    addSavedSelectRef.current?.focus();
+  };
+
+  const handleAutoFillWeek = () => {
+    const suggestions = suggestWeeklyPlan({
+      savedRecipes,
+      history,
+      pantry,
+      existingPlan: mealPlan,
+    });
+    if (suggestions.length === 0) {
+      showToast('Save or generate at least one recipe first to auto-fill your week.');
+      return;
+    }
+    for (const s of suggestions) {
+      addPlannedMeal({
+        day: s.day,
+        slot: s.slot,
+        recipeName: s.recipeName,
+        recipeSignature: s.recipeSignature,
+        candidate: s.candidate,
+      });
+    }
+    showToast(`Added ${suggestions.length} pantry-prioritized meals to empty slots.`);
+  };
+
+  const handleCopyDay = (targetDay: DayOfWeek, sourceDay: DayOfWeek) => {
+    if (!sourceDay || sourceDay === targetDay) return;
+    const sourceMeals = mealPlan.filter((m) => m.day === sourceDay);
     for (const m of sourceMeals) {
       addPlannedMeal({
         day: targetDay,
@@ -64,7 +116,7 @@ export default function WeeklyPlannerPage() {
         candidate: m.candidate,
       });
     }
-    showToast(`Copied ${sourceMeals.length} meal(s) from ${copyFromDay} to ${targetDay}.`);
+    showToast(`Copied ${sourceMeals.length} meal(s) from ${sourceDay} to ${targetDay}.`);
     setCopyFromDay('');
   };
 
@@ -129,13 +181,11 @@ export default function WeeklyPlannerPage() {
       if (p && p.quantity >= item.required) {
         available.push(item.name);
       } else {
-        const short = p
-          ? Number((item.required - p.quantity).toFixed(3))
-          : item.required;
+        const gap = p ? Math.max(1, item.required - p.quantity) : item.required;
         missing.push({
           ingredientId: item.ingredientId,
           name: item.name,
-          quantity: short,
+          quantity: Number(gap.toFixed(2)),
           unit: item.unit,
         });
       }
@@ -144,38 +194,169 @@ export default function WeeklyPlannerPage() {
     return { available, missing };
   }, [mealPlan, pantry]);
 
+  const handleDuplicateMeal = (meal: PlannedMeal) => {
+    addPlannedMeal({
+      day: meal.day,
+      slot: meal.slot,
+      recipeName: meal.recipeName,
+      recipeSignature: meal.recipeSignature,
+      candidate: meal.candidate,
+    });
+    showToast(`Duplicated "${meal.recipeName}".`);
+  };
+
+  const handleClearDay = (day: DayOfWeek) => {
+    const dayMeals = mealPlan.filter((m) => m.day === day);
+    if (dayMeals.length === 0) return;
+    for (const m of dayMeals) {
+      removePlannedMeal(m.id);
+    }
+    showToast(`Cleared ${dayMeals.length} meal${dayMeals.length === 1 ? '' : 's'} from ${day}.`);
+  };
+
+  const completedCount = useMemo(
+    () => mealPlan.filter((m) => m.completed).length,
+    [mealPlan]
+  );
+
+  const renderMealItem = (meal: PlannedMeal) => (
+    <li
+      key={meal.id}
+      draggable
+      onDragStart={() => setDraggedMealId(meal.id)}
+      onDragEnd={() => setDraggedMealId(null)}
+      className="cursor-grab border-l-2 border-[var(--primary-forest)] py-1.5 pl-2.5 text-xs active:cursor-grabbing"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span
+          className={`font-medium leading-snug ${
+            meal.completed
+              ? 'line-through text-[var(--text-muted)]'
+              : 'text-[var(--text-charcoal)]'
+          }`}
+        >
+          {meal.recipeName}
+        </span>
+        <div className="flex shrink-0 items-center">
+          <button
+            type="button"
+            onClick={() => togglePlannedMealCompleted(meal.id)}
+            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg ${
+              meal.completed
+                ? 'text-[var(--link-forest)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-charcoal)]'
+            }`}
+            aria-label={`Mark ${meal.recipeName} completed`}
+          >
+            <Check className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDuplicateMeal(meal)}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-charcoal)]"
+            aria-label={`Duplicate ${meal.recipeName}`}
+            title="Duplicate meal"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => removePlannedMeal(meal.id)}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--badge-danger-text)]"
+            aria-label={`Remove ${meal.recipeName}`}
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <select
+          value={meal.day}
+          onChange={(e) =>
+            movePlannedMeal(meal.id, e.target.value as DayOfWeek, meal.slot)
+          }
+          aria-label={`Move ${meal.recipeName} to another day`}
+          className="uf-select h-[36px] min-h-[36px] px-2 text-xs leading-[34px]"
+        >
+          {DAYS.map((d) => (
+            <option key={d} value={d}>
+              {d.slice(0, 3)}
+            </option>
+          ))}
+        </select>
+
+        {meal.candidate && (
+          <button
+            type="button"
+            onClick={() => {
+              const savedVideo = meal.recipeSignature
+                ? savedRecipes.find((r) => r.signature === meal.recipeSignature)
+                    ?.video?.videoId
+                : undefined;
+              setCookingTarget({
+                recipe: meal.candidate!,
+                videoId: savedVideo,
+              });
+            }}
+            aria-label={`Cook ${meal.recipeName}`}
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[var(--accent-turmeric)] px-3 text-xs font-semibold text-white hover:opacity-95"
+          >
+            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Cook</span>
+          </button>
+        )}
+      </div>
+    </li>
+  );
+
   return (
-    <div className="min-h-screen bg-[var(--bg-ivory)] pb-24 text-[var(--text-charcoal)] md:pb-8">
+    <div className="min-h-screen bg-[var(--bg-ivory)] pb-24 text-[var(--text-charcoal)] md:pb-10">
       <AppNavbar />
 
       <main id="main" className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* Notebook Page Header */}
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-6">
           <div>
-            <h1 className="font-editorial text-3xl text-[var(--text-charcoal)]">
+            <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
               Weekly Meal Planner
             </h1>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Plan Monday–Sunday meals using saved recipes and check what your pantry needs.
+              Monday–Sunday kitchen notebook. Click + Add in any slot or drag meals between cells.
+              {mealPlan.length > 0 && (
+                <span className="ml-2 font-medium text-[var(--link-forest)]">
+                  · {completedCount}/{mealPlan.length} completed
+                </span>
+              )}
             </p>
           </div>
-          <Link
-            href="/app"
-            className="rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white"
-          >
-            Generate new recipe
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleAutoFillWeek}
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold text-[var(--link-forest)] hover:bg-[var(--bg-warm)]"
+            >
+              Auto-fill week from pantry
+            </button>
+            <Link
+              href="/app"
+              className="inline-flex min-h-[44px] items-center rounded-xl bg-[var(--primary-forest)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
+            >
+              Generate new recipe
+            </Link>
+          </div>
         </div>
 
         {/* Add Meal Form */}
         <form
           onSubmit={handleAddMeal}
-          className="grid grid-cols-1 gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-xs sm:grid-cols-12"
+          className="uf-panel-muted grid grid-cols-1 gap-3 sm:grid-cols-12"
         >
           <select
             value={selectedDay}
             onChange={(e) => setSelectedDay(e.target.value as DayOfWeek)}
             aria-label="Day of week"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-xs sm:col-span-2"
+            className="uf-select text-xs sm:col-span-2"
           >
             {DAYS.map((d) => (
               <option key={d} value={d}>
@@ -188,20 +369,21 @@ export default function WeeklyPlannerPage() {
             value={selectedSlot}
             onChange={(e) => setSelectedSlot(e.target.value as MealSlotType)}
             aria-label="Meal slot"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-xs capitalize sm:col-span-2"
+            className="uf-select text-xs capitalize sm:col-span-2"
           >
             {SLOTS.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {SLOT_LABELS[s]}
               </option>
             ))}
           </select>
 
           <select
+            ref={addSavedSelectRef}
             value={selectedSavedSig}
             onChange={(e) => setSelectedSavedSig(e.target.value)}
             aria-label="Choose saved recipe"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-xs sm:col-span-4"
+            className="uf-select text-xs sm:col-span-4"
           >
             <option value="">-- Pick a saved recipe --</option>
             {savedRecipes.map((r) => (
@@ -217,12 +399,13 @@ export default function WeeklyPlannerPage() {
             onChange={(e) => setCustomMealName(e.target.value)}
             placeholder="Or type a meal name..."
             disabled={Boolean(selectedSavedSig)}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-xs disabled:opacity-50 sm:col-span-3"
+            className="uf-input text-xs disabled:opacity-50 sm:col-span-3"
           />
 
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[var(--primary-forest)] px-3 py-2.5 text-xs font-semibold text-white sm:col-span-1"
+            aria-label="Add meal"
+            className="uf-btn uf-btn-primary text-xs sm:col-span-1"
           >
             <Plus className="h-4 w-4" />
             <span className="sm:hidden">Add meal</span>
@@ -231,7 +414,7 @@ export default function WeeklyPlannerPage() {
 
         {/* Pantry Connection Summary */}
         {(pantryGap.available.length > 0 || pantryGap.missing.length > 0) && (
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-xs">
+          <section className="uf-panel-muted">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-[var(--text-charcoal)]">
                 Pantry Check for Planned Meals
@@ -240,177 +423,245 @@ export default function WeeklyPlannerPage() {
                 <button
                   type="button"
                   onClick={() => addMissingToShoppingList(pantryGap.missing)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-3.5 py-2 text-xs font-semibold text-white"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--accent-turmeric)] px-4 py-2 text-xs font-semibold text-white"
                 >
                   <ShoppingCart className="h-3.5 w-3.5" />
-                  <span>Add {pantryGap.missing.length} missing to Shopping List</span>
+                  <span>Add missing ({pantryGap.missing.length}) to Shopping List</span>
                 </button>
               )}
             </div>
-            <div className="mt-3 grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
+            <div className="mt-2 flex flex-wrap gap-6 text-xs">
               <div>
-                <span className="font-semibold text-[var(--badge-passed-text)]">
-                  Available in pantry ({pantryGap.available.length}):
+                <span className="font-semibold text-[var(--link-forest)]">
+                  Ready in pantry:{' '}
                 </span>
-                <p className="mt-1 text-[var(--text-muted)]">
-                  {pantryGap.available.join(', ') || 'None'}
-                </p>
+                <span className="text-[var(--text-muted)]">
+                  {pantryGap.available.length > 0
+                    ? pantryGap.available.join(', ')
+                    : 'None yet'}
+                </span>
               </div>
               <div>
                 <span className="font-semibold text-[var(--badge-warn-text)]">
-                  Missing or short ({pantryGap.missing.length}):
+                  Need to buy:{' '}
                 </span>
-                <p className="mt-1 text-[var(--text-muted)]">
-                  {pantryGap.missing
-                    .map((m) => `${m.name} (${m.quantity} ${m.unit})`)
-                    .join(', ') || 'Nothing missing!'}
-                </p>
+                <span className="text-[var(--text-muted)]">
+                  {pantryGap.missing.length > 0
+                    ? pantryGap.missing
+                        .map((m) => `${m.name} (${m.quantity} ${m.unit})`)
+                        .join(', ')
+                    : 'Nothing missing'}
+                </span>
               </div>
             </div>
           </section>
         )}
 
-        {/* Weekly Grid */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {/* Desktop: Weekly Kitchen Notebook Table */}
+        <div className="uf-panel hidden overflow-x-auto md:block">
+          <table className="w-full border-separate border-spacing-0 text-left">
+            <thead>
+              <tr className="text-xs uppercase tracking-wider text-[var(--text-muted)]">
+                <th scope="col" className="w-40 border-b border-[var(--border-subtle)] py-3 pr-4 font-semibold">
+                  Day
+                </th>
+                {SLOTS.map((slot) => (
+                  <th key={slot} scope="col" className="border-b border-[var(--border-subtle)] py-3 px-3 font-semibold">
+                    {SLOT_LABELS[slot]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {DAYS.map((day) => {
+                const isToday = day === todayDay;
+                const hasOtherDayMeals = mealPlan.some((m) => m.day !== day);
+                return (
+                  <tr key={day}>
+                    <th
+                      scope="row"
+                      className={`align-top text-sm font-semibold text-[var(--text-charcoal)] ${
+                        isToday
+                          ? 'rounded-l-[12px] border-y border-l border-[var(--border-subtle)] bg-[var(--surface)] py-5 pl-5 pr-4'
+                          : 'border-b border-[var(--border-subtle)] py-4 pr-4'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span>{day}</span>
+                        {isToday && (
+                          <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-[var(--badge-passed-bg)] text-[var(--link-forest)]">
+                            Today
+                          </span>
+                        )}
+                      </div>
+                      {mealPlan.some((m) => m.day === day) && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearDay(day)}
+                          className="mt-1 inline-flex min-h-[32px] items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:text-[var(--badge-danger-text)]"
+                          aria-label={`Clear all meals for ${day}`}
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          <span>Clear day</span>
+                        </button>
+                      )}
+                      {hasOtherDayMeals && (
+                        <div className="mt-2 flex items-center gap-1">
+                          <Copy
+                            className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
+                            aria-hidden="true"
+                          />
+                          <select
+                            value={copyFromDay}
+                            onChange={(e) => {
+                              const src = e.target.value as DayOfWeek;
+                              if (src) handleCopyDay(day, src);
+                            }}
+                            aria-label={`Copy meals from another day into ${day}`}
+                            className="h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2 py-2 text-xs font-normal text-[var(--text-muted)]"
+                          >
+                            <option value="">Copy from…</option>
+                            {DAYS.filter(
+                              (d) =>
+                                d !== day && mealPlan.some((m) => m.day === d)
+                            ).map((d) => (
+                              <option key={d} value={d}>
+                                {d.slice(0, 3)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </th>
+
+                    {SLOTS.map((slot, slotIdx) => {
+                      const slotMeals = mealPlan.filter(
+                        (m) => m.day === day && m.slot === slot
+                      );
+                      const isLastSlot = slotIdx === SLOTS.length - 1;
+                      return (
+                        <td
+                          key={slot}
+                          onDragOver={(e) => {
+                            if (draggedMealId) e.preventDefault();
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (!draggedMealId) return;
+                            const dragged = mealPlan.find(
+                              (m) => m.id === draggedMealId
+                            );
+                            if (dragged) {
+                              movePlannedMeal(dragged.id, day, slot);
+                            }
+                            setDraggedMealId(null);
+                          }}
+                          className={`min-w-[160px] align-top ${
+                            isToday
+                              ? `border-y border-[var(--border-subtle)] bg-[var(--surface)] py-5 px-3 ${
+                                  isLastSlot
+                                    ? 'rounded-r-[12px] border-r pr-5'
+                                    : ''
+                                }`
+                              : 'border-b border-[var(--border-subtle)] px-3 py-3'
+                          }`}
+                        >
+                          {slotMeals.length > 0 && (
+                            <ul className="space-y-2">
+                              {slotMeals.map(renderMealItem)}
+                            </ul>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleSelectCellToAdd(day, slot)}
+                            className="mt-1 inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--link-forest)]"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Add</span>
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile: Stacked Days (Today highlighted as card and open by default) */}
+        <div className="border-t border-b border-[var(--border-subtle)] py-1 md:hidden">
           {DAYS.map((day) => {
+            const isToday = day === todayDay;
+            const isOpen = Boolean(openMobileDays[day]);
             const dayMeals = mealPlan.filter((m) => m.day === day);
             return (
               <section
                 key={day}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-xs"
+                className={
+                  isToday
+                    ? 'uf-card my-2'
+                    : 'border-b border-[var(--border-subtle)] last:border-b-0'
+                }
               >
-                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
-                  <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-charcoal)]">
-                    <CalendarDays className="h-4 w-4 text-[var(--primary-forest)]" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenMobileDays((prev) => ({ ...prev, [day]: !isOpen }))
+                  }
+                  aria-expanded={isOpen}
+                  className="flex min-h-[48px] w-full items-center justify-between px-2 py-3 text-left"
+                >
+                  <span className="flex items-center gap-2 text-sm font-semibold text-[var(--text-charcoal)]">
+                    {isOpen ? (
+                      <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+                    )}
                     <span>{day}</span>
-                  </h2>
-                  <span className="text-[11px] text-[var(--text-muted)]">
-                    {dayMeals.length} planned
+                    {isToday && (
+                      <span className="rounded bg-[var(--badge-passed-bg)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--link-forest)]">
+                        Today
+                      </span>
+                    )}
                   </span>
-                </div>
+                  {dayMeals.length > 0 && (
+                    <span className="text-xs text-[var(--text-muted)]">
+                      {dayMeals.length}
+                    </span>
+                  )}
+                </button>
 
-                {dayMeals.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-[var(--text-muted)]">
-                    No meals planned
-                  </p>
-                ) : (
-                  <ul className="mt-3 space-y-2.5">
-                    {dayMeals.map((meal) => (
-                      <li
-                        key={meal.id}
-                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-3 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold uppercase tracking-wide text-[var(--accent-turmeric)]">
-                            {meal.slot}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => togglePlannedMealCompleted(meal.id)}
-                              className={`rounded p-1 ${
-                                meal.completed
-                                  ? 'bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
-                                  : 'text-[var(--text-muted)]'
-                              }`}
-                              aria-label="Mark meal completed"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removePlannedMeal(meal.id)}
-                              className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--badge-danger-text)]"
-                              aria-label="Remove meal"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <p
-                          className={`mt-1 font-medium ${
-                            meal.completed
-                              ? 'line-through text-[var(--text-muted)]'
-                              : 'text-[var(--text-charcoal)]'
-                          }`}
+                {isOpen && (
+                  <div className="space-y-4 px-2 pb-4">
+                    {SLOTS.map((slot) => {
+                      const slotMeals = dayMeals.filter((m) => m.slot === slot);
+                      return (
+                        <div
+                          key={slot}
+                          className="border-t border-[var(--border-subtle)] pt-2"
                         >
-                          {meal.recipeName}
-                        </p>
-
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] text-[var(--text-muted)]">
-                              Move:
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                              {SLOT_LABELS[slot]}
                             </span>
-                            <select
-                              value={meal.day}
-                              onChange={(e) =>
-                                movePlannedMeal(
-                                  meal.id,
-                                  e.target.value as DayOfWeek,
-                                  meal.slot
-                                )
-                              }
-                              aria-label={`Move ${meal.recipeName} to another day`}
-                              className="rounded border border-[var(--border-subtle)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px]"
-                            >
-                              {DAYS.map((d) => (
-                                <option key={d} value={d}>
-                                  {d.slice(0, 3)}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          {meal.candidate && (
                             <button
                               type="button"
-                              onClick={() => {
-                                const savedVideo = meal.recipeSignature
-                                  ? savedRecipes.find(
-                                      (r) => r.signature === meal.recipeSignature
-                                    )?.video?.videoId
-                                  : undefined;
-                                setCookingTarget({
-                                  recipe: meal.candidate!,
-                                  videoId: savedVideo,
-                                });
-                              }}
-                              aria-label={`Cook ${meal.recipeName}`}
-                              className="inline-flex min-h-[28px] items-center gap-1 rounded-lg bg-[var(--primary-forest)] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[var(--primary-forest-dark)]"
+                              onClick={() => handleSelectCellToAdd(day, slot)}
+                              className="inline-flex min-h-[44px] items-center gap-1 px-2 text-xs font-medium text-[var(--link-forest)]"
                             >
-                              <Play className="h-3 w-3" aria-hidden="true" />
-                              <span>Cook</span>
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Add</span>
                             </button>
+                          </div>
+                          {slotMeals.length > 0 && (
+                            <ul className="space-y-2">
+                              {slotMeals.map(renderMealItem)}
+                            </ul>
                           )}
                         </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {mealPlan.some((m) => m.day !== day) && (
-                  <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-[var(--border-subtle)] pt-2">
-                    <Copy className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
-                    <select
-                      value={copyFromDay}
-                      onChange={(e) => {
-                        const src = e.target.value as DayOfWeek;
-                        setCopyFromDay(src);
-                        if (src) handleCopyDay(day);
-                      }}
-                      aria-label={`Copy meals from another day into ${day}`}
-                      className="rounded border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]"
-                    >
-                      <option value="">Copy from day…</option>
-                      {DAYS.filter(
-                        (d) => d !== day && mealPlan.some((m) => m.day === d)
-                      ).map((d) => (
-                        <option key={d} value={d}>
-                          Copy {d.slice(0, 3)}
-                        </option>
-                      ))}
-                    </select>
+                      );
+                    })}
                   </div>
                 )}
               </section>

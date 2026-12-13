@@ -3,6 +3,7 @@ import {
   CANONICAL_INGREDIENTS,
   INGREDIENT_BY_ID,
 } from '@/lib/ingredients/dictionary';
+import { MASALA_BOX_ALLOWANCE_BY_ID } from '@/lib/storage/defaults';
 import { analyseRequest, RequestIntent } from '@/lib/recipes/requestIntent';
 import {
   CookingPreferences,
@@ -82,9 +83,15 @@ const RECIPE_RESPONSE_SCHEMA = {
             items: {
               type: Type.OBJECT,
               properties: {
-                ingredientName: { type: Type.STRING },
+                ingredientName: {
+                  type: Type.STRING,
+                  enum: CANONICAL_INGREDIENTS.map((i) => i.name),
+                },
                 quantity: { type: Type.NUMBER },
-                unit: { type: Type.STRING },
+                unit: {
+                  type: Type.STRING,
+                  enum: ['piece', 'g', 'ml'],
+                },
               },
               required: ['ingredientName', 'quantity', 'unit'],
             },
@@ -186,6 +193,17 @@ export function buildPrompt(params: {
           .join('\n')}`
       : '';
 
+  const masalaBoxLines = (preferences.masalaBox ?? [])
+    .filter((id) => MASALA_BOX_ALLOWANCE_BY_ID[id] !== undefined)
+    .map((id) => {
+      const ing = INGREDIENT_BY_ID.get(id);
+      const limit = MASALA_BOX_ALLOWANCE_BY_ID[id];
+      return ing
+        ? `${ing.name} (up to ${limit} ${ing.defaultUnit})`
+        : id;
+    })
+    .join(', ');
+
   return `You are an Indian home-cooking recipe assistant for UseFirst.
 Generate EXACTLY ${count} distinct Indian recipe candidate(s) in valid JSON matching the schema.
 Aim for genuine variety: use different cooking methods and dish types across candidates (do not return multiple variations of the same dish unless requested).
@@ -204,6 +222,7 @@ HARD CONSTRAINTS (MUST BE SATISFIED):
 - Prioritize [Priority: Soon] ingredients to reduce waste.
 - At most 2 missing or insufficient ingredients relative to the pantry are allowed (0 missing is best).
 - Assumed basic staples enabled: ${preferences.assumeStaples ? 'YES (salt up to 10 g, oil up to 30 ml, water up to 500 ml may be used without being in pantry)' : 'NO'}.
+- My masala box (assumed available in small per-recipe amounts): ${masalaBoxLines || 'none'}.
 - Use ONLY the supported units: "piece", "g", or "ml", matching each ingredient's canonical unit.
 
 PANTRY INVENTORY:
@@ -254,25 +273,34 @@ async function callGeminiRawSingleKey(params: {
   const ai = new GoogleGenAI({ apiKey });
 
   const invokeModel = async (useMinimalThinking: boolean) => {
-    const responsePromise = ai.models.generateContent({
-      model: modelName,
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema,
-        maxOutputTokens,
-        temperature,
-        ...(useMinimalThinking
-          ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-          : {}),
-      },
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort(new Error('GEMINI_TIMEOUT'));
+    }, timeoutMs);
 
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), timeoutMs);
-    });
-
-    return Promise.race([responsePromise, timeoutPromise]);
+    try {
+      return await ai.models.generateContent({
+        model: modelName,
+        contents: prompt,
+        config: {
+          abortSignal: controller.signal,
+          responseMimeType: 'application/json',
+          responseSchema,
+          maxOutputTokens,
+          temperature,
+          ...(useMinimalThinking
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+            : {}),
+        },
+      });
+    } catch (err) {
+      if (controller.signal.aborted) {
+        throw new Error('GEMINI_TIMEOUT');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   try {
@@ -369,6 +397,7 @@ export async function callGeminiJsonWithFailover(params: {
   maxOutputTokens?: number;
   temperature?: number;
   timeoutMs?: number;
+  deadlineMs?: number;
 }): Promise<GeminiRawCallResult> {
   const keys = getConfiguredGeminiKeys();
   if (keys.length === 0) {
@@ -379,11 +408,10 @@ export async function callGeminiJsonWithFailover(params: {
     };
   }
 
-  const primaryModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash';
+  const primaryModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.6-flash';
   const modelsToTry = Array.from(
     new Set([
       primaryModel,
-      'gemini-3.5-flash',
       'gemini-3.6-flash',
       'gemini-3.5-flash-lite',
     ])
@@ -397,6 +425,22 @@ export async function callGeminiJsonWithFailover(params: {
 
   for (let i = 0; i < keys.length; i++) {
     for (let m = 0; m < modelsToTry.length; m++) {
+      const remainingMs =
+        params.deadlineMs !== undefined
+          ? params.deadlineMs - Date.now()
+          : (params.timeoutMs ?? 15_000);
+      if (params.deadlineMs !== undefined && remainingMs < 1500) {
+        return {
+          ok: false,
+          errorCode: 'TIMEOUT',
+          errorMessage: 'AI recipe generation timed out. Please try again.',
+        };
+      }
+      const attemptTimeoutMs = Math.min(
+        params.timeoutMs ?? 15_000,
+        Math.max(1500, remainingMs)
+      );
+
       const res = await callGeminiRawSingleKey({
         apiKey: keys[i],
         modelName: modelsToTry[m],
@@ -404,7 +448,7 @@ export async function callGeminiJsonWithFailover(params: {
         responseSchema: params.responseSchema,
         maxOutputTokens: params.maxOutputTokens ?? 4096,
         temperature: params.temperature ?? getConfiguredGeminiTemperature(),
-        timeoutMs: params.timeoutMs ?? 15_000,
+        timeoutMs: attemptTimeoutMs,
       });
       if (res.ok) {
         return res;
@@ -433,6 +477,7 @@ export async function generateGeminiCandidates(params: {
   acceptedNames?: string[];
   recentRecipeNames?: string[];
   intent?: RequestIntent;
+  deadlineMs?: number;
 }): Promise<GeminiGenerationResult> {
   const prompt = buildPrompt(params);
   const rawRes = await callGeminiJsonWithFailover({
@@ -441,6 +486,7 @@ export async function generateGeminiCandidates(params: {
     maxOutputTokens: 4096,
     temperature: getConfiguredGeminiTemperature(),
     timeoutMs: 15_000,
+    deadlineMs: params.deadlineMs,
   });
 
   if (!rawRes.ok) {

@@ -1,5 +1,7 @@
 import { Type } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
+
+export const maxDuration = 25;
 import { z } from 'zod';
 import { INGREDIENT_BY_ID } from '@/lib/ingredients/dictionary';
 import { getExpiringSoonItems } from '@/lib/pantry/expiry';

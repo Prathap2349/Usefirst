@@ -14,22 +14,30 @@ import {
   Flame,
   Heart,
   Info,
+  MessageCircle,
   Play,
   Share2,
   ShieldAlert,
   ShieldX,
   ShoppingCart,
   Sparkles,
+  Star,
   Users,
   UtensilsCrossed,
+  Video,
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/components/AppStoreProvider';
 import { CookingModeModal } from '@/components/CookingModeModal';
 import { WatchAndCook } from '@/components/WatchAndCook';
 import { getDefaultPurchaseQuantity } from '@/lib/ingredients/dictionary';
+import { getIngredientSubstitutions } from '@/lib/ingredients/substitutions';
 import { normalizeRecipeName } from '@/lib/recipes/ranking';
 import { getRecipeVisual } from '@/lib/recipes/visuals';
+import {
+  applyRecipeTweak,
+  RecipeTweakType,
+} from '@/lib/recipes/tweakRecipe';
 import {
   scaleIngredientQuantity,
   scaleRecipeForDisplay,
@@ -58,6 +66,8 @@ export function ResultsSection({
   laneBLoading = false,
 }: ResultsSectionProps) {
   const {
+    pantry,
+    preferences,
     saveRecipe,
     saveOriginalDish,
     removeSavedRecipe,
@@ -73,13 +83,54 @@ export function ResultsSection({
 
   const [selectedRecipe, setSelectedRecipe] =
     useState<ValidatedRecipeEntry | null>(null);
-  const [targetServings, setTargetServings] = useState<number>(2);
+  const [targetServings, setTargetServings] = useState<number>(
+    preferences.defaultServings ?? 2
+  );
   const [cookingTarget, setCookingTarget] = useState<{
     recipe: RecipeCandidate;
     signature: string;
   } | null>(null);
   const [planDay, setPlanDay] = useState<DayOfWeek>('Monday');
   const [planSlot, setPlanSlot] = useState<MealSlotType>('lunch');
+  const [recipeTab, setRecipeTab] = useState<'all' | 'cook_now' | 'buy_one'>('all');
+
+  const buildPickReason = (entry: ValidatedRecipeEntry): string => {
+    const todayUsed = entry.validation.usedIngredients
+      .filter((u) => u.priority === 'Today')
+      .map((u) => u.name);
+    const soonUsed = entry.validation.usedIngredients
+      .filter((u) => u.priority === 'Soon')
+      .map((u) => u.name);
+    const pantryUsed = entry.validation.usedIngredients
+      .filter((u) => !u.isStapleAssumed)
+      .map((u) => u.name);
+
+    const highlight =
+      todayUsed[0] ?? soonUsed[0] ?? pantryUsed[0] ?? 'your pantry';
+    const missingCount = entry.validation.missingIngredients.length;
+    if (missingCount === 0) {
+      return `Uses your ${highlight.toLowerCase()}, nothing to buy`;
+    }
+    if (missingCount === 1) {
+      return `Uses your ${highlight.toLowerCase()}; buy 1 item (${entry.validation.missingIngredients[0].name})`;
+    }
+    return `Uses your ${highlight.toLowerCase()}; ${missingCount} items to buy`;
+  };
+
+  const buildWhatsAppRecipeUrl = (c: RecipeCandidate): string => {
+    const lines = [
+      `*${c.name}* (${c.servings} servings, ~${c.cookingMinutes} min)`,
+      '',
+      'Ingredients:',
+      ...c.ingredients.map(
+        (i) => `- ${i.ingredientName.replace(/_/g, ' ')}: ${i.quantity} ${i.unit}`
+      ),
+      '',
+      'Steps:',
+      ...c.steps.map((s, idx) => `${idx + 1}. ${s}`),
+    ];
+    return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+  };
 
   if (!result && !requestedDish && !laneALoading && !laneBLoading) {
     return null;
@@ -469,7 +520,24 @@ export function ResultsSection({
             </div>
           )}
 
-          {result.accepted.length > 0 && (
+          {result.accepted.length > 0 && (() => {
+            const cookNowCount = result.accepted.filter(
+              (e) => e.validation.missingIngredients.length === 0
+            ).length;
+            const buyOneCount = result.accepted.filter(
+              (e) => e.validation.missingIngredients.length === 1
+            ).length;
+            const visibleEntries = result.accepted.filter((e) => {
+              if (recipeTab === 'cook_now') {
+                return e.validation.missingIngredients.length === 0;
+              }
+              if (recipeTab === 'buy_one') {
+                return e.validation.missingIngredients.length === 1;
+              }
+              return true;
+            });
+
+            return (
             <div>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -497,24 +565,64 @@ export function ResultsSection({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-                {result.accepted.map((entry, idx) => {
+              {/* Cook now / Buy 1 item filter tabs */}
+              <div className="mb-4 flex flex-wrap gap-2">
+                {(
+                  [
+                    { key: 'all', label: `All (${result.accepted.length})` },
+                    { key: 'cook_now', label: `Cook now (${cookNowCount})` },
+                    { key: 'buy_one', label: `Buy 1 item (${buyOneCount})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setRecipeTab(tab.key)}
+                    aria-pressed={recipeTab === tab.key}
+                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                      recipeTab === tab.key
+                        ? 'border-[var(--primary-forest)] bg-[var(--primary-forest)] text-white'
+                        : 'border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {visibleEntries.length === 0 ? (
+                <div className="border-t border-b border-[var(--border-subtle)] py-6 text-center text-xs text-[var(--text-muted)]">
+                  No recipes match this filter tab. Switch to &ldquo;All&rdquo; to view every suggestion.
+                </div>
+              ) : (
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                {visibleEntries.map((entry, idx) => {
                   const { candidate, validation, source } = entry;
                   const { score, normalizedSignature } = validation;
                   const saved = isRecipeSaved(normalizedSignature);
                   const savedRecord = savedRecipes.find(
                     (r) => r.signature === normalizedSignature
                   );
+                  const pickReason = buildPickReason(entry);
+                  const usesUrgentIngredient = validation.usedIngredients.some(
+                    (u) => u.priority === 'Today' || u.priority === 'Soon'
+                  );
+                  const usedNames = validation.usedIngredients
+                    .filter((u) => !u.isStapleAssumed)
+                    .map((u) => u.name);
+                  const missingNames = validation.missingIngredients.map(
+                    (m) => m.name
+                  );
 
                   return (
                     <article
                       key={`${normalizedSignature}-${idx}`}
-                      className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] shadow-xs transition hover:border-[var(--primary-forest)]/50"
+                      className="uf-card flex h-full flex-col justify-between gap-4 transition hover:border-[var(--primary-forest)]/50"
                     >
-                      <div>
-                        <div className="relative overflow-hidden bg-[var(--bg-warm)]">
+                      <div className="flex flex-col gap-3">
+                        <div className="relative overflow-hidden rounded-lg bg-[var(--bg-warm)]">
                           {renderVisual(candidate.name)}
-                          <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                          <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() =>
@@ -522,7 +630,7 @@ export function ResultsSection({
                                   ? removeSavedRecipe(normalizedSignature)
                                   : saveRecipe(entry)
                               }
-                              className="rounded-full bg-[var(--surface)]/90 p-2 text-[var(--text-charcoal)] shadow-sm backdrop-blur transition hover:scale-105"
+                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full bg-[var(--surface)]/90 p-2 text-[var(--text-charcoal)] backdrop-blur transition hover:scale-105"
                               aria-label={
                                 saved ? 'Remove from saved' : 'Save recipe'
                               }
@@ -540,7 +648,7 @@ export function ResultsSection({
                                 onClick={() =>
                                   toggleFavouriteRecipe(normalizedSignature)
                                 }
-                                className="rounded-full bg-[var(--surface)]/90 p-2 text-[var(--text-charcoal)] shadow-sm backdrop-blur transition hover:scale-105"
+                                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full bg-[var(--surface)]/90 p-2 text-[var(--text-charcoal)] backdrop-blur transition hover:scale-105"
                                 aria-label="Toggle favourite"
                               >
                                 <Heart
@@ -555,33 +663,31 @@ export function ResultsSection({
                           </div>
                         </div>
 
-                        <div className="p-5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--badge-passed-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--badge-passed-text)]">
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Passed UseFirst checks</span>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="inline-flex items-center gap-1 font-medium text-[var(--badge-passed-text)]">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Passed UseFirst checks</span>
+                          </span>
+                          {result.requestAnalysis?.kind === 'specific' && (
+                            <span
+                              className={
+                                entry.isClosestToRequest
+                                  ? 'font-medium text-[var(--link-forest)]'
+                                  : 'text-[var(--text-muted)]'
+                              }
+                            >
+                              · {entry.isClosestToRequest ? 'Closest to request' : 'Alternative'}
                             </span>
-                            {result.requestAnalysis?.kind === 'specific' && (
-                              <span
-                                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                                  entry.isClosestToRequest
-                                    ? 'border-[var(--primary-forest)]/30 bg-[var(--sage-soft)] text-[var(--primary-forest)]'
-                                    : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-muted)]'
-                                }`}
-                              >
-                                {entry.isClosestToRequest
-                                  ? 'Closest to your request'
-                                  : 'Alternative'}
-                              </span>
-                            )}
-                            {source === 'fallback' && (
-                              <span className="rounded-full border border-[var(--badge-warn-border)] bg-[var(--badge-warn-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--badge-warn-text)]">
-                                Curated fallback
-                              </span>
-                            )}
-                          </div>
+                          )}
+                          {source === 'fallback' && (
+                            <span className="text-[var(--text-muted)]">
+                              · Curated fallback
+                            </span>
+                          )}
+                        </div>
 
-                          <h3 className="mt-3 text-lg font-semibold text-[var(--text-charcoal)]">
+                        <div>
+                          <h3 className="text-lg font-semibold leading-snug text-[var(--text-charcoal)]">
                             {candidate.name}
                           </h3>
                           {candidate.nameTa && (
@@ -589,77 +695,51 @@ export function ResultsSection({
                               {candidate.nameTa}
                             </p>
                           )}
-                          <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
-                            {candidate.description}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+                          <span className="inline-flex items-center gap-1 text-[var(--text-charcoal)]">
+                            <Clock className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
+                            <span>{candidate.cookingMinutes}m</span>
+                          </span>
+                          <span className="font-semibold text-[var(--badge-passed-text)]">
+                            Score {score.total}/100
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{preferences.defaultServings ?? candidate.servings} servings</span>
+                          </span>
+                          {typeof savedRecord?.rating === 'number' && (
+                            <span className="inline-flex items-center gap-1 font-semibold text-[var(--text-charcoal)]">
+                              <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                              <span>{savedRecord.rating}/5</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <p
+                          className={`text-xs font-medium ${
+                            usesUrgentIngredient
+                              ? 'text-[var(--accent-turmeric)]'
+                              : 'text-[var(--link-forest)]'
+                          }`}
+                        >
+                          {pickReason}
+                        </p>
+
+                        <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3 text-xs">
+                          <p className="text-[var(--text-charcoal)]">
+                            <span className="font-medium text-[var(--text-muted)]">Used: </span>
+                            {usedNames.length > 0 ? usedNames.join(', ') : 'Basic pantry staples'}
                           </p>
-
-                          <div className="mt-4 flex flex-wrap gap-2 text-xs text-[var(--text-charcoal)]">
-                            <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1">
-                              <Clock className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
-                              <span>{candidate.cookingMinutes}m (AI-est.)</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1">
-                              <Users className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
-                              <span>{candidate.servings} servings</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1">
-                              <Flame className="h-3.5 w-3.5 text-[var(--accent-turmeric)]" aria-hidden="true" />
-                              <span>
-                                {candidate.maxConcurrentBurners} burner (AI-decl.)
-                              </span>
-                            </span>
-                          </div>
-
-                          <div className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--badge-passed-bg)]/60 p-3.5">
-                            <div className="flex items-baseline justify-between">
-                              <span className="text-xs font-semibold text-[var(--badge-passed-text)]">
-                                Ingredient Rescue Score
-                              </span>
-                              <span className="text-xl font-bold text-[var(--badge-passed-text)]">
-                                {score.total}
-                                <span className="text-xs font-normal text-[var(--text-muted)]">
-                                  /100
-                                </span>
-                              </span>
-                            </div>
-                            <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] text-[var(--text-charcoal)]">
-                              <div>
-                                Pantry:{' '}
-                                <strong>
-                                  {score.pantryCoveredCount}/
-                                  {score.pantryTotalCount}
-                                </strong>
-                              </div>
-                              <div>
-                                Soon used:{' '}
-                                <strong>
-                                  {score.soonUsedCount}/{score.soonTotalCount}
-                                </strong>
-                              </div>
-                              <div>
-                                Missing:{' '}
-                                <strong>
-                                  {validation.missingIngredients.length}
-                                </strong>
-                              </div>
-                              <div>
-                                Shortfalls:{' '}
-                                <strong>{validation.shortfalls.length}</strong>
-                              </div>
-                            </div>
-                          </div>
+                          <p className="text-[var(--text-charcoal)]">
+                            <span className="font-medium text-[var(--text-muted)]">Missing: </span>
+                            {missingNames.length > 0 ? missingNames.join(', ') : 'None — ready to cook'}
+                          </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedRecipe(entry)}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3 py-2 text-xs font-medium text-white transition hover:bg-[var(--primary-forest-dark)]"
-                        >
-                          <ChefHat className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>View details</span>
-                        </button>
+                      <div className="mt-auto flex items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
                         <button
                           type="button"
                           onClick={() =>
@@ -668,28 +748,51 @@ export function ResultsSection({
                               signature: normalizedSignature,
                             })
                           }
-                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-forest)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--primary-forest-dark)]"
                           title="Open step-by-step Cooking Mode"
                         >
-                          <Play className="h-3.5 w-3.5 text-[var(--accent-turmeric)]" aria-hidden="true" />
+                          <Play className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Cook</span>
                         </button>
                         <button
                           type="button"
+                          onClick={() => {
+                            setTargetServings(preferences.defaultServings ?? 2);
+                            setSelectedRecipe(entry);
+                          }}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-[var(--link-forest)] underline-offset-4 transition hover:underline"
+                        >
+                          <ChefHat className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Details</span>
+                        </button>
+                        <a
+                          href={buildWhatsAppRecipeUrl(candidate)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[#1E7E45] transition hover:opacity-80"
+                          aria-label={`Share ${candidate.name} on WhatsApp`}
+                          title="Share on WhatsApp"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </a>
+                        <button
+                          type="button"
                           onClick={() => void shareCandidate(candidate)}
-                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-2 text-[var(--text-charcoal)] transition hover:bg-[var(--bg-warm)]"
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--text-muted)] transition hover:text-[var(--text-charcoal)]"
                           aria-label={`Share ${candidate.name}`}
                           title="Share recipe"
                         >
-                          <Share2 className="h-3.5 w-3.5" />
+                          <Share2 className="h-4 w-4" />
                         </button>
                       </div>
                     </article>
                   );
                 })}
               </div>
+              )}
             </div>
-          )}
+            );
+          })()}
 
           {result.status === 'no_valid_recipes' && (
             <div className="rounded-2xl border border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] p-6">
@@ -818,6 +921,50 @@ export function ResultsSection({
                 {selectedRecipe.candidate.description}
               </p>
 
+              {/* One-tap recipe tweaks (re-validated deterministically) */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[11px] font-medium text-[var(--text-muted)]">
+                  Quick tweaks:
+                </span>
+                {(
+                  [
+                    { key: 'less_spicy', label: 'Less spicy' },
+                    { key: 'no_onion_garlic', label: 'No onion/garlic' },
+                    { key: 'kid_friendly', label: 'Kid friendly' },
+                    { key: 'use_leftover_rice', label: 'Use leftover rice' },
+                  ] as { key: RecipeTweakType; label: string }[]
+                ).map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => {
+                      const tweaked = applyRecipeTweak(
+                        selectedRecipe.candidate,
+                        t.key,
+                        pantry,
+                        preferences
+                      );
+                      if (tweaked.validation.passed) {
+                        setSelectedRecipe({
+                          ...selectedRecipe,
+                          candidate: tweaked.candidate,
+                          validation: tweaked.validation,
+                        });
+                        showToast(`Applied "${t.label}" and re-checked.`);
+                      } else {
+                        showToast(
+                          tweaked.validation.humanReadableExplanation[0] ??
+                            `Cannot apply "${t.label}" with your current pantry/rules.`
+                        );
+                      }
+                    }}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-charcoal)] hover:border-[var(--primary-forest)] hover:bg-[var(--sage-soft)]"
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -832,6 +979,22 @@ export function ResultsSection({
                   <Play className="h-3.5 w-3.5" />
                   <span>Open Cooking Mode</span>
                 </button>
+                <a
+                  href="#modal-watch-and-cook"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                >
+                  <Video className="h-3.5 w-3.5 text-[var(--primary-forest)]" />
+                  <span>Watch &amp; Cook video</span>
+                </a>
+                <a
+                  href={buildWhatsAppRecipeUrl(selectedRecipe.candidate)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[#1E7E45] hover:bg-[var(--bg-warm)]"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>Share to WhatsApp</span>
+                </a>
                 <button
                   type="button"
                   onClick={() =>
@@ -969,9 +1132,15 @@ export function ResultsSection({
                     {selectedRecipe.validation.missingIngredients.map((m) => {
                       const checkKey = `${selectedRecipe.validation.normalizedSignature}:${m.ingredientId}`;
                       const checked = purchasedMissing.includes(checkKey);
+                      const subs = getIngredientSubstitutions(
+                        m.ingredientId,
+                        m.required,
+                        pantry,
+                        preferences
+                      );
                       return (
-                        <li key={m.ingredientId}>
-                          <label className="flex cursor-pointer items-center justify-between px-3.5 py-2.5 text-xs text-[var(--badge-warn-text)]">
+                        <li key={m.ingredientId} className="px-3.5 py-2.5">
+                          <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--badge-warn-text)]">
                             <span className="flex items-center gap-2.5">
                               <input
                                 type="checkbox"
@@ -987,6 +1156,20 @@ export function ResultsSection({
                               {m.required} {m.unit}
                             </span>
                           </label>
+                          {subs.length > 0 && (
+                            <div className="mt-1.5 pl-6 text-[11px] text-[var(--text-charcoal)]">
+                              <span className="font-semibold text-[var(--primary-forest)]">
+                                Safe substitute:{' '}
+                              </span>
+                              {subs.slice(0, 2).map((s, idx) => (
+                                <span key={s.substituteId}>
+                                  {idx > 0 ? ' • ' : ''}
+                                  <strong>{s.name}</strong> ({s.suggestedQuantity} {s.unit}
+                                  {s.inPantry ? ', in your pantry' : ''}) — {s.note}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -1090,14 +1273,16 @@ export function ResultsSection({
                 </ol>
               </div>
 
-              <WatchAndCook
-                recipeName={selectedRecipe.candidate.name}
-                nameTa={selectedRecipe.candidate.nameTa}
-                signature={selectedRecipe.validation.normalizedSignature}
-                autoSavePayload={{ kind: 'validated', entry: selectedRecipe }}
-                collapsible
-                defaultOpen
-              />
+              <div id="modal-watch-and-cook">
+                <WatchAndCook
+                  recipeName={selectedRecipe.candidate.name}
+                  nameTa={selectedRecipe.candidate.nameTa}
+                  signature={selectedRecipe.validation.normalizedSignature}
+                  autoSavePayload={{ kind: 'validated', entry: selectedRecipe }}
+                  collapsible
+                  defaultOpen
+                />
+              </div>
             </div>
 
             <div className="mt-6 flex justify-end">

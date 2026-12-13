@@ -1,20 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --bg-ivory: #F7F3EA;
-  --bg-warm: #EFE9DC;
+  --bg-ivory: #F6F2E8;
+  --bg-warm: #E7E0D2;
   --surface: #FFFFFF;
   --surface-elevated: #FCF9F4;
-  --primary-forest: #204B38;
+  --primary-forest: #204F3D;
   --primary-forest-dark: #163729;
-  --accent-turmeric: #D18A35;
-  --sage-soft: #DDE7DC;
-  --text-charcoal: #272B27;
+  --link-forest: #204F3D;
+  --accent-turmeric: #D88C32;
+  --sage-soft: #E5EFE8;
+  --text-charcoal: #29332D;
   --text-muted: #525953;
-  --border-subtle: #E3DBCD;
+  --border-subtle: #DED5C5;
   --terracotta: #C66C56;
-  --badge-passed-bg: #E7F0EA;
-  --badge-passed-text: #204B38;
+  --badge-passed-bg: #E5EFE8;
+  --badge-passed-text: #204F3D;
   --badge-warn-bg: #FDF3E2;
   --badge-warn-text: #9C5D16;
   --badge-warn-border: #F5D6A7;
@@ -30,10 +31,11 @@ html.dark {
   --surface-elevated: #242B27;
   --primary-forest: #3F8463;
   --primary-forest-dark: #316A4F;
+  --link-forest: #7ED3A5;
   --accent-turmeric: #E09B45;
   --sage-soft: #26362C;
   --text-charcoal: #EFF3EF;
-  --text-muted: #A4B2A8;
+  --text-muted: #B5C2B9;
   --border-subtle: #2F3832;
   --terracotta: #DE846E;
   --badge-passed-bg: #1F3528;
@@ -76,62 +78,218 @@ textarea:focus-visible {
   }
 }
 
+@keyframes heroPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes heroDishEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @keyframes heroDishFloat {
   0%, 100% {
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-10px);
+    transform: translateY(-8px);
   }
 }
 
-@keyframes heroMetallicSweep {
-  0%, 72% {
-    background-position: 120% 0;
+@keyframes heroColorfulGlow {
+  0%, 70%, 100% {
+    text-shadow: 0 0 0 rgba(46, 111, 81, 0), 0 0 0 rgba(224, 155, 69, 0);
   }
-  100% {
-    background-position: -120% 0;
+  82% {
+    text-shadow: 0 0 28px rgba(46, 111, 81, 0.75), 0 0 56px rgba(224, 155, 69, 0.55);
   }
+  90% {
+    text-shadow: 0 0 36px rgba(224, 155, 69, 0.75), 0 0 64px rgba(46, 111, 81, 0.5);
+  }
+}
+
+.hero-page-enter {
+  animation: heroPageEnter 500ms ease-out both;
 }
 
 .hero-dish-float {
-  animation: heroDishFloat 10s ease-in-out infinite;
+  animation: heroDishEnter 600ms ease-out both, heroDishFloat 10s 600ms ease-in-out infinite;
 }
 
 .hero-metallic-sweep {
-  --hero-text-color: #111512;
-  background-image: linear-gradient(
-    110deg,
-    var(--hero-text-color) 38%,
-    #2e6f51 48%,
-    #c97a1e 50%,
-    var(--hero-text-color) 62%
-  );
-  background-size: 240% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-  animation: heroMetallicSweep 10s ease-in-out infinite;
-}
-
-html.dark .hero-metallic-sweep {
-  --hero-text-color: #f2f5f2;
+  animation: heroColorfulGlow 8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
+  .hero-page-enter,
   .hero-dish-float,
   .hero-metallic-sweep {
     animation: none;
   }
-  .hero-metallic-sweep {
-    background-image: none;
-    color: inherit;
-    -webkit-background-clip: border-box;
-    background-clip: border-box;
-  }
   * {
     transition-duration: 0.01ms !important;
   }
+}
+
+@layer components {
+/* Shared card style (used selectively for key highlights, recipe previews, alerts, and empty states) */
+.uf-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 1.25rem;
+}
+
+/* Standardized button primitives (Minimal Premium Kitchen OS) */
+.uf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 100ms ease;
+  cursor: pointer;
+}
+.uf-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+.uf-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.uf-btn-primary {
+  background-color: var(--primary-forest);
+  color: #FFFFFF;
+  border: 1px solid transparent;
+}
+.uf-btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-forest-dark);
+}
+.uf-btn-secondary {
+  background-color: var(--surface);
+  color: var(--text-charcoal);
+  border: 1px solid var(--border-subtle);
+}
+.uf-btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-warm);
+}
+.uf-btn-accent {
+  background-color: var(--accent-turmeric);
+  color: #FFFFFF;
+  border: 1px solid transparent;
+}
+.uf-btn-accent:hover:not(:disabled) {
+  opacity: 0.92;
+}
+.uf-btn-ghost {
+  background-color: transparent;
+  color: var(--text-charcoal);
+  border: 1px solid transparent;
+}
+.uf-btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-warm);
+}
+.uf-btn-danger {
+  background-color: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
+  border: 1px solid var(--badge-danger-border);
+}
+.uf-btn-danger:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+/* Scoped workspace panels & typography helpers (used only on redesigned pages, never on / or /dashboard) */
+.uf-panel {
+  background-color: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 1.5rem;
+}
+.uf-panel-muted {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 1rem;
+}
+.uf-section-kicker {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Standardized form controls */
+.uf-input,
+.uf-select {
+  height: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface);
+  color: var(--text-charcoal);
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+  line-height: 42px;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.uf-input {
+  line-height: 1.4;
+  padding: 0.5rem 0.75rem;
+}
+.uf-textarea {
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface);
+  color: var(--text-charcoal);
+  padding: 0.75rem;
+  font-size: 0.875rem;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.uf-input:focus,
+.uf-select:focus,
+.uf-textarea:focus {
+  border-color: var(--primary-forest);
+}
+}
+
+/* Card-free layout: structure comes from alignment, rules and spacing */
+.stat-strip { display: grid; grid-template-columns: repeat(2, 1fr); border-block: 1px solid var(--border-subtle); }
+.stat-strip > * { padding: 1rem 1.25rem; }
+.stat-strip p { font-size: 2rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+@media (min-width: 768px) {
+  .stat-strip { grid-template-columns: repeat(5, 1fr); }
+  .stat-strip > * + * { border-left: 1px solid var(--border-subtle); }
+}
+.dash-block { border-top: 1px solid var(--border-subtle); padding-top: 1.25rem; }
+.dash-block h2 { font-size: 1.125rem; }
+
+.planner-week { border-top: 1px solid var(--border-subtle); }
+.planner-day { display: grid; gap: 0.75rem 2rem; padding: 1.25rem 0; border-bottom: 1px solid var(--border-subtle); }
+.planner-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.planner-day-head h2 { font-size: 1.0625rem; }
+.planner-meals { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.25rem; }
+@media (min-width: 768px) {
+  .planner-day { grid-template-columns: 13rem 1fr; align-items: start; }
+  .planner-day > :not(.planner-day-head) { grid-column: 2; }
+  .planner-day-head { grid-column: 1; grid-row: 1; }
 }

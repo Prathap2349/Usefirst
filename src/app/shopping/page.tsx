@@ -169,6 +169,17 @@ export default function ShoppingListPage() {
   };
 
   const completedCount = shoppingList.filter((s) => s.purchased).length;
+  const progressPct =
+    shoppingList.length > 0
+      ? Math.round((completedCount / shoppingList.length) * 100)
+      : 0;
+
+  const handleMarkAllPurchased = () => {
+    for (const item of uncheckedItems) {
+      toggleShoppingItem(item.id);
+    }
+    showToast(`Marked ${uncheckedItems.length} item(s) as purchased.`);
+  };
 
   const handleBatchAddPurchasedToPantry = () => {
     const purchased = shoppingList.filter((s) => s.purchased);
@@ -201,10 +212,10 @@ export default function ShoppingListPage() {
     <div className="min-h-screen bg-[var(--bg-ivory)] pb-24 text-[var(--text-charcoal)] md:pb-8">
       <AppNavbar />
 
-      <main id="main" className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <main id="main" className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="font-editorial text-3xl text-[var(--text-charcoal)]">
+            <h1 className="font-editorial text-3xl text-[var(--text-charcoal)] sm:text-4xl">
               Smart Shopping List
             </h1>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -212,38 +223,70 @@ export default function ShoppingListPage() {
             </p>
           </div>
 
-          {completedCount > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {uncheckedItems.length > 0 && (
               <button
                 type="button"
-                onClick={handleBatchAddPurchasedToPantry}
-                aria-label={`Move ${completedCount} purchased items to pantry`}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--badge-passed-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--badge-passed-text)] hover:opacity-90"
+                onClick={handleMarkAllPurchased}
+                className="uf-btn uf-btn-secondary text-xs"
               >
-                <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Move purchased to pantry ({completedCount})</span>
+                <Check className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
+                <span>Mark all purchased ({uncheckedItems.length})</span>
               </button>
-              <button
-                type="button"
-                onClick={clearCompletedShopping}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Clear completed ({completedCount})</span>
-              </button>
-            </div>
-          )}
+            )}
+            {completedCount > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleBatchAddPurchasedToPantry}
+                  aria-label={`Move ${completedCount} purchased items to pantry`}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--badge-passed-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--badge-passed-text)] hover:opacity-90"
+                >
+                  <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Move purchased to pantry ({completedCount})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={clearCompletedShopping}
+                  className="uf-btn uf-btn-secondary text-xs"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Remove purchased ({completedCount})</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
+
+        {/* Shopping Progress Indicator */}
+        {shoppingList.length > 0 && (
+          <div aria-label="Shopping progress" className="uf-panel-muted space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[var(--text-charcoal)]">
+                Shopping progress: {completedCount} of {shoppingList.length} purchased
+              </span>
+              <span className="font-semibold text-[var(--link-forest)]">
+                {progressPct}%
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-warm)]">
+              <div
+                className="h-full rounded-full bg-[var(--primary-forest)] transition-all duration-200"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Order online toolbar */}
         <section
           aria-label="Order online"
-          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-xs sm:p-5"
+          className="uf-panel-muted"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-charcoal)]">
-                <ShoppingBag className="h-4 w-4 text-[var(--primary-forest)]" aria-hidden="true" />
+                <ShoppingBag className="h-4 w-4 text-[var(--link-forest)]" aria-hidden="true" />
                 <label htmlFor="grocery-store-select">Order online:</label>
               </div>
               <select
@@ -251,7 +294,7 @@ export default function ShoppingListPage() {
                 value={selectedStore.id}
                 onChange={(e) => handleStoreChange(e.target.value as GroceryStoreId)}
                 aria-label="Select preferred grocery store"
-                className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-xs font-medium text-[var(--text-charcoal)]"
+                className="uf-select text-xs font-medium"
               >
                 {GROCERY_STORES.map((store) => (
                   <option key={store.id} value={store.id}>
@@ -268,7 +311,7 @@ export default function ShoppingListPage() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Buy next item (${nextUncheckedQuery}) on ${selectedStore.label}`}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary-forest)] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[var(--primary-forest-dark)]"
+                  className="uf-btn uf-btn-primary text-xs"
                 >
                   <span>Buy next: {nextUncheckedQuery}</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -278,7 +321,7 @@ export default function ShoppingListPage() {
                   type="button"
                   disabled
                   aria-label="Buy next item (no unchecked items)"
-                  className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-xl bg-[var(--primary-forest)]/45 px-3.5 py-2 text-xs font-semibold text-white"
+                  className="uf-btn uf-btn-primary text-xs"
                 >
                   <span>Buy next</span>
                 </button>
@@ -289,7 +332,7 @@ export default function ShoppingListPage() {
                 disabled={shoppingList.length === 0}
                 onClick={() => void handleCopyList()}
                 aria-label="Copy shopping list"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="uf-btn uf-btn-secondary text-xs"
               >
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Copy list</span>
@@ -301,9 +344,9 @@ export default function ShoppingListPage() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Share shopping list on WhatsApp"
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]"
+                  className="uf-btn uf-btn-secondary text-xs"
                 >
-                  <MessageCircle className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
+                  <MessageCircle className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
                   <span>Share on WhatsApp</span>
                 </a>
               ) : (
@@ -311,7 +354,7 @@ export default function ShoppingListPage() {
                   type="button"
                   disabled
                   aria-label="Share shopping list on WhatsApp"
-                  className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] opacity-50"
+                  className="uf-btn uf-btn-secondary text-xs"
                 >
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Share on WhatsApp</span>
@@ -327,14 +370,14 @@ export default function ShoppingListPage() {
         {/* Add Custom Item */}
         <form
           onSubmit={handleAdd}
-          className="grid grid-cols-1 gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-xs sm:grid-cols-12"
+          className="uf-panel-muted grid grid-cols-1 gap-3 sm:grid-cols-12"
         >
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Add item (e.g. Green chilli, Tomato)..."
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-sm sm:col-span-5"
+            className="uf-input sm:col-span-5"
           />
           <input
             type="number"
@@ -343,13 +386,13 @@ export default function ShoppingListPage() {
             value={qtyStr}
             onChange={(e) => setQtyStr(e.target.value)}
             aria-label="Quantity"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-sm sm:col-span-2"
+            className="uf-input sm:col-span-2"
           />
           <select
             value={unit}
             onChange={(e) => setUnit(e.target.value as Unit)}
             aria-label="Unit"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-sm sm:col-span-2"
+            className="uf-select sm:col-span-2"
           >
             <option value="piece">piece</option>
             <option value="g">g</option>
@@ -359,7 +402,7 @@ export default function ShoppingListPage() {
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             aria-label="Category"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2.5 text-sm sm:col-span-2"
+            className="uf-select sm:col-span-2"
           >
             <option value="vegetable">Vegetable</option>
             <option value="grain_lentil">Grain / Dal</option>
@@ -370,7 +413,7 @@ export default function ShoppingListPage() {
           <button
             type="submit"
             aria-label="Add item to shopping list"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[var(--primary-forest)] px-4 py-2.5 text-xs font-semibold text-white sm:col-span-1"
+            className="uf-btn uf-btn-primary text-xs sm:col-span-1"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span className="sm:hidden">Add</span>
@@ -379,7 +422,7 @@ export default function ShoppingListPage() {
 
         {/* List */}
         {shoppingList.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface)] p-10 text-center">
+          <div className="uf-panel border-dashed py-12 text-center">
             <ShoppingCart className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
             <p className="mt-3 text-sm font-medium text-[var(--text-charcoal)]">
               Your shopping list is empty
@@ -389,16 +432,13 @@ export default function ShoppingListPage() {
             </p>
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className="uf-panel space-y-6">
             {grouped.map(([cat, items]) => (
-              <section
-                key={cat}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-xs"
-              >
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <section key={cat}>
+                <h2 className="border-b border-[var(--border-subtle)] pb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   {cat.replace(/_/g, ' ')}
                 </h2>
-                <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
+                <ul className="divide-y divide-[var(--border-subtle)]">
                   {items.map((item) => {
                     const isEditing = editingId === item.id;
                     return (

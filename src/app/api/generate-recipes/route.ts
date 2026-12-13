@@ -11,6 +11,8 @@ import { GenerateRequestSchema } from '@/lib/validator/schema';
 const GUEST_DAILY_LIMIT = 40;
 const AUTH_DAILY_LIMIT = 100;
 
+export const maxDuration = 25;
+
 export async function POST(request: NextRequest) {
   try {
     const clientIp = getClientIp(request);
@@ -105,6 +107,7 @@ export async function POST(request: NextRequest) {
       preferences: parsed.data.preferences,
       freeTextRequest: parsed.data.freeTextRequest,
       recentRecipeNames: parsed.data.recentRecipeNames,
+      ratedRecipes: parsed.data.ratedRecipes,
       lane: parsed.data.lane,
     });
 

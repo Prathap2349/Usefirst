@@ -1,7 +1,19 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Clock, Flame, Info, ShieldAlert, Utensils, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Flame,
+  Info,
+  ShieldAlert,
+  Users,
+  Utensils,
+  X,
+} from 'lucide-react';
+import { MasalaBoxEditor } from '@/components/MasalaBoxEditor';
+import { DEFAULT_MASALA_BOX_IDS } from '@/lib/storage/defaults';
 import {
   ALLERGEN_LABELS,
   INGREDIENT_BY_ID,
@@ -50,6 +62,7 @@ export function PreferencesSection({
   onChange,
 }: PreferencesSectionProps) {
   const [avoidQuery, setAvoidQuery] = useState('');
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
   const avoidMatches = useMemo(() => {
     if (!avoidQuery.trim()) return [];
     return searchIngredients(avoidQuery).matches.filter(
@@ -112,7 +125,7 @@ export function PreferencesSection({
   return (
     <section
       aria-labelledby="preferences-heading"
-      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-xs sm:p-7"
+      className="uf-panel"
     >
       <h2
         id="preferences-heading"
@@ -138,10 +151,10 @@ export function PreferencesSection({
                   key={opt.value}
                   type="button"
                   onClick={() => onChange({ ...preferences, diet: opt.value })}
-                  className={`rounded-xl border p-3 text-left transition ${
+                  className={`rounded-[10px] border p-3 text-left transition ${
                     active
-                      ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] ring-1 ring-[var(--primary-forest)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] hover:bg-[var(--bg-warm)]'
+                      ? 'border-[var(--primary-forest)] bg-[var(--sage-soft)] ring-1 ring-[var(--primary-forest)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:bg-[var(--bg-warm)]'
                   }`}
                 >
                   <div className="text-sm font-medium text-[var(--text-charcoal)]">
@@ -173,10 +186,10 @@ export function PreferencesSection({
                   type="button"
                   onClick={() => toggleAllergy(tag)}
                   aria-pressed={active}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`min-h-[36px] rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                     active
                       ? 'border-[var(--badge-danger-border)] bg-[var(--badge-danger-bg)] text-[var(--badge-danger-text)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
                   }`}
                 >
                   {ALLERGEN_LABELS[tag]}
@@ -200,7 +213,7 @@ export function PreferencesSection({
             value={avoidQuery}
             onChange={(e) => setAvoidQuery(e.target.value)}
             placeholder="Type an ingredient to exclude (e.g. Brinjal, Garlic)..."
-            className="mt-2 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] px-3 py-2 text-sm text-[var(--text-charcoal)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary-forest)] focus:bg-[var(--surface)] focus:outline-none"
+            className="uf-input mt-2 w-full placeholder:text-[var(--text-muted)] focus:outline-none"
           />
 
           {avoidMatches.length > 0 && (
@@ -331,6 +344,39 @@ export function PreferencesSection({
           </div>
         </div>
 
+        {/* Family Meal Mode (Default Serving Scale) */}
+        <div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            <Users className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
+            <span>Family meal size (display scale)</span>
+          </div>
+          <div className="mt-2.5 grid grid-cols-4 gap-2">
+            {[1, 2, 4, 6].map((srv) => {
+              const current = preferences.defaultServings ?? 2;
+              const active = current === srv;
+              return (
+                <button
+                  key={srv}
+                  type="button"
+                  onClick={() =>
+                    onChange({ ...preferences, defaultServings: srv })
+                  }
+                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                    active
+                      ? 'border-[var(--primary-forest)] bg-[var(--primary-forest)] text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-charcoal)] hover:bg-[var(--bg-warm)]'
+                  }`}
+                >
+                  {srv} {srv === 1 ? 'serving' : 'servings'}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+            Recipes are checked at 2 servings and scaled to your family size in details and Cooking Mode.
+          </p>
+        </div>
+
         {/* Meal Category & Cuisine Style (optional) */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -388,38 +434,53 @@ export function PreferencesSection({
           </div>
         </div>
 
-        {/* Available Equipment */}
-        <div>
-          <div className="flex items-center gap-1.5">
-            <Utensils className="h-3.5 w-3.5 text-[var(--primary-forest)]" aria-hidden="true" />
-            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              Available equipment
+        {/* Available Equipment (collapsible) */}
+        <div className="border-t border-[var(--border-subtle)] pt-4">
+          <button
+            type="button"
+            onClick={() => setEquipmentOpen((v) => !v)}
+            aria-expanded={equipmentOpen}
+            className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left"
+          >
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              {equipmentOpen ? (
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              )}
+              <Utensils className="h-3.5 w-3.5 text-[var(--link-forest)]" aria-hidden="true" />
+              <span>Available equipment</span>
             </span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {SUPPORTED_EQUIPMENT.map((eq) => {
-              const active = selectedEquipment.includes(eq);
-              return (
-                <button
-                  key={eq}
-                  type="button"
-                  onClick={() => toggleEquipment(eq)}
-                  aria-pressed={active}
-                  className={`rounded-lg border px-2.5 py-1 text-xs capitalize transition ${
-                    active
-                      ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-muted)]'
-                  }`}
-                >
-                  {eq.replace('_', ' ')}
-                </button>
-              );
-            })}
-          </div>
+            <span className="text-xs font-medium text-[var(--link-forest)]">
+              {selectedEquipment.length} selected
+            </span>
+          </button>
+          {equipmentOpen && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {SUPPORTED_EQUIPMENT.map((eq) => {
+                const active = selectedEquipment.includes(eq);
+                return (
+                  <button
+                    key={eq}
+                    type="button"
+                    onClick={() => toggleEquipment(eq)}
+                    aria-pressed={active}
+                    className={`min-h-[44px] rounded-lg border px-3 py-1.5 text-xs capitalize transition ${
+                      active
+                        ? 'border-[var(--primary-forest)] bg-[var(--badge-passed-bg)] text-[var(--badge-passed-text)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-ivory)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {eq.replace('_', ' ')}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Staples setting */}
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-ivory)] p-3.5">
+        <div className="border-t border-[var(--border-subtle)] pt-5">
           <label className="flex cursor-pointer items-start gap-3">
             <input
               type="checkbox"
@@ -442,6 +503,15 @@ export function PreferencesSection({
             </div>
           </label>
         </div>
+
+        {/* My masala box (collapsible) */}
+        <MasalaBoxEditor
+          collapsible
+          selectedIds={preferences.masalaBox ?? DEFAULT_MASALA_BOX_IDS}
+          onChange={(nextIds) =>
+            onChange({ ...preferences, masalaBox: nextIds })
+          }
+        />
       </div>
     </section>
   );
